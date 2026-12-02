@@ -1,0 +1,1696 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blade Frame Extractor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="vendor/jszip.min.js"></script>
+<style>
+  :root{
+    --bg:#E8EDEC; --panel:#FBFCFC; --panel2:#F0F4F3; --line:#D3DCDB; --line2:#C2CDCC;
+    --ink:#13202B; --muted:#5B6A72; --faint:#8C9AA1;
+    --primary:#0E6E78; --primary2:#0A5961; --primarySoft:rgba(14,110,120,.10);
+    --done:#2E9E6B; --doneSoft:rgba(46,158,107,.12);
+    --tip:#D7263D; --tipSoft:rgba(215,38,61,.10);
+    --side:#13202B; --sideInk:#DCE6E8; --sideMuted:#8397A0; --sideHover:#1E2F3B; --sideActive:#24394A;
+    --shadow:0 1px 2px rgba(19,32,43,.06), 0 4px 16px rgba(19,32,43,.05);
+    --r-lg:14px; --r-md:10px; --r-sm:7px;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#0E171C; --panel:#15212A; --panel2:#1B2A34; --line:#283944; --line2:#34495585;
+      --ink:#E3ECEE; --muted:#93A5AD; --faint:#6A7E87;
+      --primary:#3FB5BF; --primary2:#58C6CF; --primarySoft:rgba(63,181,191,.14);
+      --done:#45C08A; --doneSoft:rgba(69,192,138,.14);
+      --tip:#F0545F; --tipSoft:rgba(240,84,95,.14);
+      --side:#0A1216; --sideHover:#14212A; --sideActive:#1B2C37;
+      --shadow:0 1px 2px rgba(0,0,0,.3);
+    }
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--ink);font-family:"IBM Plex Sans",system-ui,sans-serif;font-size:14px;line-height:1.45;-webkit-font-smoothing:antialiased}
+  .mono{font-family:"IBM Plex Mono",ui-monospace,monospace}
+  svg.i{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  :focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+  .hidden{display:none!important}
+
+  /* ---------- shell ---------- */
+  .shell{display:grid;grid-template-columns:232px 1fr;min-height:100vh}
+  aside{background:var(--side);color:var(--sideInk);padding:20px 14px;position:sticky;top:0;height:100vh;overflow:auto;display:flex;flex-direction:column;gap:22px}
+  .brand{display:flex;align-items:center;gap:10px;padding:0 6px}
+  .brand svg{width:30px;height:30px}
+  .brand b{font-size:15px;line-height:1.15;font-weight:600;letter-spacing:-.01em}
+  .brand small{display:block;color:var(--sideMuted);font-weight:400;font-size:12px}
+  nav#tabs{display:flex;flex-direction:column;gap:2px}
+  nav#tabs button{all:unset;cursor:pointer;display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:8px;color:var(--sideInk);font-weight:500}
+  nav#tabs button:hover{background:var(--sideHover)}
+  nav#tabs button.on{background:var(--sideActive);color:#fff;box-shadow:inset 3px 0 0 var(--primary)}
+  nav#tabs button:focus-visible{outline:2px solid var(--primary)}
+  nav#tabs .n{margin-left:auto;font-size:12px;color:var(--sideMuted);font-variant-numeric:tabular-nums}
+  .sidehead{font-size:12px;color:var(--sideMuted);padding:0 10px;margin-bottom:6px}
+  .quick{display:flex;flex-direction:column;gap:2px}
+  .quick button{all:unset;cursor:pointer;display:grid;grid-template-columns:22px 1fr auto;align-items:center;gap:8px;padding:7px 10px;border-radius:8px;color:var(--sideInk);font-size:13px}
+  .quick button:hover{background:var(--sideHover)}
+  .quick button.on{background:var(--sideActive)}
+  .quick .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .quick .p{font-size:11px;color:var(--sideMuted);font-variant-numeric:tabular-nums}
+  .quick .empty{color:var(--sideMuted);font-size:12px;padding:0 10px;line-height:1.5;border:none;background:none;text-align:left}
+  .asidefoot{margin-top:auto;font-size:11px;color:var(--sideMuted);padding:0 10px;line-height:1.5}
+
+  main{min-width:0;padding:26px 32px 60px}
+  .page{max-width:1160px;margin:0 auto}
+  .ph{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:20px;min-height:40px}
+  .ph h1{margin:0;font-size:24px;font-weight:600;letter-spacing:-.02em;word-break:break-word}
+  .ph .sub{color:var(--muted)}
+  .spacer{flex:1}
+  .warnbar{display:flex;gap:10px;align-items:flex-start;background:var(--tipSoft);border:1px solid color-mix(in srgb,var(--tip) 35%,transparent);border-radius:var(--r-md);padding:10px 14px;margin-bottom:18px}
+
+  @media (max-width:860px){
+    .shell{grid-template-columns:1fr}
+    aside{position:static;height:auto;flex-direction:row;flex-wrap:wrap;align-items:center;padding:12px 14px;gap:12px}
+    nav#tabs{flex-direction:row;flex:1}
+    nav#tabs button{padding:8px 10px}
+    nav#tabs .n{margin-left:4px}
+    .quickwrap,.asidefoot{display:none}
+    main{padding:18px 14px 50px}
+  }
+
+  /* ---------- controls ---------- */
+  button{font:inherit;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:7px 12px;border-radius:var(--r-sm);cursor:pointer;display:inline-flex;align-items:center;gap:7px;font-weight:500;line-height:1.3}
+  button:hover:not(:disabled){border-color:var(--line2);background:var(--panel2)}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  button.primary{background:var(--primary);border-color:var(--primary);color:#fff}
+  button.primary:hover:not(:disabled){background:var(--primary2);border-color:var(--primary2)}
+  @media (prefers-color-scheme: dark){ button.primary{color:#06232A} }
+  button.quiet{background:transparent;border-color:transparent;color:var(--muted)}
+  button.quiet:hover:not(:disabled){background:var(--panel2);color:var(--ink);border-color:transparent}
+  button.danger:hover:not(:disabled){color:var(--tip);border-color:color-mix(in srgb,var(--tip) 45%,transparent);background:var(--tipSoft)}
+  button.icon{padding:6px;border-radius:7px}
+  button.sm{padding:5px 9px;font-size:13px}
+  label.f{display:block;font-size:13px;color:var(--muted);margin:14px 0 6px;font-weight:500}
+  select,input[type=number],input[type=text]{width:100%;font:inherit;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:var(--r-sm);padding:8px 10px}
+  input[type=range]{width:100%;accent-color:var(--primary)}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .seg{display:flex;background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:3px;gap:2px}
+  .seg button{flex:1;border:none;background:transparent;padding:6px;justify-content:center;color:var(--muted)}
+  .seg button.on{background:var(--panel);color:var(--ink);box-shadow:var(--shadow)}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--shadow)}
+  .pad{padding:18px}
+  .panel h2{margin:0 0 4px;font-size:15px;font-weight:600}
+  .hint{color:var(--muted);font-size:13px;margin:0}
+  .count{font-size:12px;color:var(--muted);background:var(--panel2);border:1px solid var(--line);border-radius:999px;padding:1px 9px;font-variant-numeric:tabular-nums}
+  .tag{display:inline-flex;align-items:center;font-size:11px;font-weight:600;border-radius:5px;padding:1px 6px;background:var(--primarySoft);color:var(--primary);font-family:"IBM Plex Mono",monospace}
+  .tag.off{background:var(--panel2);color:var(--faint)}
+
+  /* ---------- extract ---------- */
+  #drop{border:1.5px dashed var(--line2);border-radius:var(--r-lg);background:var(--panel);padding:56px 24px 44px;text-align:center;cursor:pointer;transition:border-color .15s, background .15s}
+  #drop:hover,#drop.over{border-color:var(--primary);background:color-mix(in srgb,var(--primary) 4%,var(--panel))}
+  #drop .ic{width:54px;height:54px;border-radius:50%;background:var(--primarySoft);color:var(--primary);display:grid;place-items:center;margin:0 auto 14px}
+  #drop .ic svg{width:24px;height:24px}
+  #drop .big{font-size:18px;font-weight:600;margin-bottom:6px}
+  #drop .small{color:var(--muted);max-width:460px;margin:0 auto}
+  .steps{display:grid;grid-template-columns:repeat(4,1fr);gap:0;margin:34px auto 0;max-width:760px;text-align:left}
+  .steps div{padding:0 14px;border-left:1px solid var(--line)}
+  .steps b{display:block;font-size:13px;margin-bottom:2px}
+  .steps span{font-size:12px;color:var(--muted)}
+  .steps i{font-style:normal;font-family:"IBM Plex Mono",monospace;color:var(--primary);font-size:13px;font-weight:500}
+  @media (max-width:700px){.steps{grid-template-columns:1fr 1fr;row-gap:14px}}
+  /* load from Google Drive */
+  .drivebox{margin-top:16px}
+  .drivebox .dhead{display:flex;gap:12px;align-items:center;margin-bottom:12px}
+  .drivebox .dic{width:36px;height:36px;border-radius:50%;background:var(--primarySoft);color:var(--primary);display:grid;place-items:center;flex:none}
+  .drivebox .dhead h2{margin:0}
+  .drow{display:flex;gap:8px}
+  .drow input{flex:1;min-width:0}
+  .drow button{flex:none}
+  .drivebox .progress{display:block}
+  .drivebox .note.bad{color:var(--tip)}
+  @media (max-width:560px){.drow{flex-wrap:wrap}.drow input{flex-basis:100%}.drow button{flex:1;justify-content:center}}
+  #driveSlot .drivebox{margin:16px 0 0;padding:0;border:none;box-shadow:none;background:none}
+  #driveSlot .dhead{display:none}
+
+  .ctx{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:12px 16px;margin-bottom:18px}
+  .ctx .af{width:92px;height:32px;flex:none}
+  .ctx .path{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-weight:600;font-size:15px}
+  .ctx .path .sep{color:var(--faint);font-weight:400}
+  .ctx .path .sn{color:var(--muted);font-weight:400}
+  .ctx .lbl{font-size:12px;color:var(--muted);display:block;margin-bottom:1px}
+
+  .grid{display:grid;grid-template-columns:1fr 310px;gap:18px;align-items:start}
+  @media (max-width:1040px){.grid{grid-template-columns:1fr}}
+  .player{background:#000;border-radius:var(--r-md);overflow:hidden;display:flex;justify-content:center}
+  video{max-width:100%;max-height:56vh;display:block}
+  .timeline{margin-top:12px}
+  .keepbar{position:relative;height:4px;background:var(--line);border-radius:2px;margin:0 2px 2px}
+  .keepbar span{position:absolute;top:0;bottom:0;background:var(--primary);border-radius:2px}
+  /* trim */
+  .trimbox{margin-top:16px;border-top:1px solid var(--line);padding-top:14px}
+  .trimhead{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .trimhead h2{margin:0;font-size:15px;font-weight:600}
+  .trimhead .sum{color:var(--muted);font-size:13px}
+  .trimhead .sum b{color:var(--ink);font-weight:600}
+  .ttrack{position:relative;height:58px;margin:18px 7px 4px;border-radius:7px;background:#05090b;cursor:pointer;user-select:none;touch-action:none}
+  #strip{position:absolute;inset:0;width:100%;height:100%;border-radius:7px;display:block}
+  .tshade{position:absolute;top:0;bottom:0;background:repeating-linear-gradient(135deg,rgba(8,14,18,.86) 0 5px,rgba(8,14,18,.68) 5px 10px);pointer-events:none}
+  .tshade.cut{border-left:2px solid var(--tip);border-right:2px solid var(--tip)}
+  .tshade.pending{background:rgba(215,38,61,.35);border-left:2px solid var(--tip)}
+  .tkept{position:absolute;top:-3px;bottom:-3px;border-top:3px solid var(--primary);border-bottom:3px solid var(--primary);pointer-events:none}
+  .thandle{position:absolute;top:-8px;bottom:-8px;width:14px;margin-left:-7px;background:var(--primary);border-radius:5px;cursor:ew-resize;display:grid;place-items:center;z-index:2;touch-action:none}
+  .thandle::after{content:"";width:2px;height:18px;border-left:1.5px solid rgba(255,255,255,.85);border-right:1.5px solid rgba(255,255,255,.85);box-sizing:content-box;padding:0 1px}
+  .thandle:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+  .tph{position:absolute;top:-10px;bottom:-10px;width:2px;margin-left:-1px;background:var(--ink);pointer-events:none;z-index:3}
+  .tph::before{content:"";position:absolute;top:-2px;left:-4px;border:5px solid transparent;border-top-color:var(--ink)}
+  .tscale{display:flex;justify-content:space-between;font-size:11px;color:var(--faint);margin:6px 7px 0}
+  .trow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:14px}
+  .tgroup{display:flex;align-items:center;gap:6px}
+  .tgroup b{font-size:13px;font-weight:600;min-width:34px}
+  .tgroup input{width:92px;font-family:"IBM Plex Mono",monospace;font-size:13px;padding:5px 8px}
+  .trow kbd,.cutbtn kbd{font-family:"IBM Plex Mono",monospace;font-size:11px;border:1px solid var(--line2);border-radius:4px;padding:0 4px;color:var(--muted);margin-left:2px}
+  .cutbtn.armed{border-color:var(--tip);color:var(--tip);background:var(--tipSoft)}
+  .cuts{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+  .cuts .chip{display:inline-flex;align-items:center;gap:6px;background:var(--tipSoft);border:1px solid color-mix(in srgb,var(--tip) 35%,transparent);border-radius:999px;padding:3px 4px 3px 10px;font-size:12px;font-family:"IBM Plex Mono",monospace}
+  .cuts .chip button{border:none;background:transparent;padding:2px;border-radius:999px;color:var(--tip)}
+  .cuts .chip button:hover{background:color-mix(in srgb,var(--tip) 18%,transparent)}
+  .cuts .chip .go{color:var(--ink);cursor:pointer;padding:0}
+  .tfoot{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:16px;padding-top:12px;border-top:1px dashed var(--line)}
+  .rangeLine{margin-top:14px;font-size:13px;color:var(--muted);display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:var(--panel2);border-radius:var(--r-sm);padding:7px 10px}
+  .rangeLine b{color:var(--ink);font-weight:600}
+  button.link{border:none;background:none;padding:0;color:var(--primary);font-weight:600;text-decoration:underline;text-underline-offset:2px}
+  button.link:hover:not(:disabled){background:none;border:none}
+  .timerow{display:flex;justify-content:space-between;color:var(--muted);font-size:12px;margin-top:2px;font-variant-numeric:tabular-nums}
+  .transport{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px;align-items:center}
+  .kbd{font-size:12px;color:var(--faint);margin-top:12px}
+  .kbd kbd{font-family:"IBM Plex Mono",monospace;background:var(--panel2);border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:0 5px;font-size:11px;color:var(--muted)}
+  .stack{display:flex;flex-direction:column;gap:18px}
+  .progress{height:5px;background:var(--panel2);border-radius:4px;overflow:hidden;margin-top:12px;display:none}
+  .progress div{height:100%;background:var(--primary);width:0;transition:width .1s}
+  .note{font-size:13px;color:var(--muted);margin-top:10px;min-height:1em}
+  label.check{display:flex;align-items:center;gap:8px;margin-top:16px;font-weight:500;cursor:pointer}
+  label.check input{width:16px;height:16px;accent-color:var(--primary);margin:0}
+  .info{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:13px}
+  .info dt{color:var(--muted)} .info dd{margin:0;word-break:break-all}
+
+  .sechead{display:flex;align-items:center;gap:10px;margin:28px 0 12px;flex-wrap:wrap}
+  .sechead h2{margin:0;font-size:17px;font-weight:600}
+  .gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(176px,1fr));gap:12px}
+  .gallery.small{grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
+  .thumb{background:var(--panel);border:1px solid var(--line);border-radius:var(--r-md);overflow:hidden;position:relative}
+  .thumb img{width:100%;display:block;aspect-ratio:16/9;object-fit:contain;background:#05090b;cursor:zoom-in}
+  .thumb .num{position:absolute;top:6px;left:6px;background:rgba(10,18,22,.78);color:#fff;font-size:11px;padding:1px 7px;border-radius:5px;font-weight:600;font-family:"IBM Plex Mono",monospace}
+  .thumb .meta{display:flex;align-items:center;gap:2px;padding:5px 5px 5px 9px;font-size:12px}
+  .thumb .meta .t{flex:1;color:var(--muted);font-variant-numeric:tabular-nums}
+  .thumb .meta button{padding:4px;border:none;background:transparent;color:var(--muted)}
+  .thumb .meta button:hover{background:var(--panel2);color:var(--ink)}
+  .thumb .meta button.danger:hover{color:var(--tip);background:var(--tipSoft)}
+  .thumb .meta svg.i{width:14px;height:14px}
+  .empty{color:var(--muted);text-align:center;padding:28px;border:1px dashed var(--line2);border-radius:var(--r-md);background:color-mix(in srgb,var(--panel) 50%,transparent)}
+
+  /* ---------- turbines ---------- */
+  .tlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px}
+  .tcard{padding:18px;cursor:pointer;display:grid;grid-template-columns:92px 1fr;gap:16px;align-items:center;transition:border-color .15s}
+  .tcard:hover{border-color:var(--primary)}
+  .tcard .nm{font-size:17px;font-weight:600;word-break:break-word;margin-bottom:2px}
+  .tcard .sub{color:var(--muted);font-size:13px}
+  .tcard .frac{font-size:13px;margin-top:10px;display:flex;align-items:baseline;gap:6px}
+  .tcard .frac b{font-size:20px;font-variant-numeric:tabular-nums}
+  .rotor{display:block;width:100%;height:auto;overflow:visible}
+  .rotor .bl{cursor:pointer}
+  .rotor .bl:hover .base{stroke:var(--primary)}
+  .hero{display:grid;grid-template-columns:260px 1fr;gap:28px;align-items:center;padding:22px}
+  @media (max-width:760px){.hero{grid-template-columns:1fr}.hero .rwrap{max-width:240px;margin:0 auto}}
+  .legend{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:14px}
+  .legend span{display:inline-flex;align-items:center;gap:6px}
+  .legend i{width:12px;height:12px;border-radius:3px;display:inline-block}
+  .matrix{width:100%;border-collapse:separate;border-spacing:6px}
+  .matrix th{font-size:12px;color:var(--muted);font-weight:500;text-align:center;padding:2px 4px}
+  .matrix th b{display:block;color:var(--ink);font-family:"IBM Plex Mono",monospace;font-size:13px}
+  .matrix th.bl{text-align:left;color:var(--ink);font-size:14px;font-weight:600;white-space:nowrap;cursor:pointer;padding-right:8px}
+  .matrix td{background:var(--panel2);border:1px solid var(--line);border-radius:8px;text-align:center;padding:9px 6px;cursor:pointer;color:var(--faint);font-variant-numeric:tabular-nums;transition:border-color .12s}
+  .matrix td.on{background:var(--doneSoft);border-color:color-mix(in srgb,var(--done) 55%,transparent);color:var(--done);font-weight:600}
+  .matrix td:hover{border-color:var(--primary)}
+  .bladeSec{margin-top:18px;overflow:hidden}
+  .bladeSec > .bh{display:flex;align-items:center;gap:12px;padding:14px 18px;cursor:pointer}
+  .bladeSec > .bh h3{margin:0;font-size:16px;font-weight:600}
+  .bladeSec > .bb{border-top:1px solid var(--line);padding:4px 18px 18px}
+  .bladeSec.collapsed > .bb{display:none}
+  .chev{transition:transform .15s;color:var(--muted)}
+  .bladeSec.collapsed .chev{transform:rotate(-90deg)}
+  .dots{display:flex;gap:3px}
+  .dots i{width:18px;height:6px;border-radius:3px;background:var(--line)}
+  .dots i.on{background:var(--done)}
+  .sideBlock{padding-top:16px}
+  .sideBlock + .sideBlock{border-top:1px dashed var(--line);margin-top:16px}
+  .sideBlock .sh{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+  .sideBlock .sh .af{width:58px;height:20px}
+  .sideBlock .sh b{font-size:14px;font-weight:600}
+  .sideBlock .sh .m{color:var(--muted);font-size:13px}
+  .sideBlock .none{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:13px}
+
+  /* ---------- log ---------- */
+  .logtools{display:flex;gap:10px;align-items:center;margin-bottom:14px;flex-wrap:wrap}
+  .logtools select{width:auto;min-width:220px}
+  .tablewrap{overflow:auto}
+  table.log{width:100%;border-collapse:collapse}
+  table.log th,table.log td{text-align:left;padding:11px 14px;border-bottom:1px solid var(--line);font-size:13px;white-space:nowrap}
+  table.log th{font-size:12px;color:var(--muted);font-weight:500;background:var(--panel2)}
+  table.log tr:last-child td{border-bottom:none}
+  table.log tr:hover td{background:color-mix(in srgb,var(--panel2) 60%,transparent)}
+  table.log td.num{text-align:right;font-variant-numeric:tabular-nums}
+  table.log th.num{text-align:right}
+  table.log td.act{width:1%;padding:6px 10px}
+  table.log a{color:var(--primary);cursor:pointer;font-weight:600;text-decoration:none}
+  table.log a:hover{text-decoration:underline}
+  table.log .vid{color:var(--muted);max-width:240px;overflow:hidden;text-overflow:ellipsis}
+
+  /* ---------- dialogs ---------- */
+  .overlay{position:fixed;inset:0;background:rgba(8,14,18,.62);backdrop-filter:blur(2px);display:none;align-items:center;justify-content:center;z-index:30;padding:20px}
+  .dlg{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:24px;width:100%;max-width:520px;box-shadow:0 24px 70px rgba(0,0,0,.35);max-height:94vh;overflow:auto}
+  .dlg h2{margin:0 0 4px;font-size:19px;font-weight:600}
+  .dlg .sub{margin:0;color:var(--muted)}
+  .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+  .chips button{padding:3px 11px;font-size:13px;border-radius:999px}
+  .chips button.on{background:var(--primary);border-color:var(--primary);color:#fff}
+  .opts{display:grid;gap:8px}
+  .opts.b3{grid-template-columns:repeat(3,1fr)}
+  .opts.s4{grid-template-columns:repeat(4,1fr)}
+  .opts button{flex-direction:column;justify-content:center;gap:0;padding:9px 6px}
+  .opts button b{font-size:14px;font-weight:600}
+  .opts button small{font-size:11px;color:var(--muted);font-weight:400}
+  .opts button.on{background:var(--primary);border-color:var(--primary);color:#fff}
+  .opts button.on small{color:rgba(255,255,255,.82)}
+  @media (prefers-color-scheme: dark){ .opts button.on,.chips button.on{color:#06232A} .opts button.on small{color:rgba(6,35,42,.75)} }
+  .afpick{background:var(--panel2);border:1px solid var(--line);border-radius:var(--r-md);padding:8px 6px 4px;margin-bottom:8px}
+  .afpick svg{display:block;width:100%;height:auto}
+  .afpick .z{cursor:pointer;transition:fill .12s}
+  .afpick .z:hover{fill:color-mix(in srgb,var(--primary) 30%,var(--panel))}
+  .afpick text{font-family:"IBM Plex Mono",monospace;font-size:13px;fill:var(--muted);cursor:pointer}
+  .afpick text.on{fill:var(--primary);font-weight:600}
+  @media (max-width:480px){.opts.s4{grid-template-columns:repeat(2,1fr)}}
+  .preview{margin-top:16px;font-size:13px;color:var(--muted);background:var(--panel2);border-radius:var(--r-sm);padding:8px 10px}
+  .preview span{color:var(--ink)}
+  .err{color:var(--tip);font-size:13px;min-height:18px;margin-top:8px}
+  .dlgfoot{display:flex;gap:8px;justify-content:flex-end;margin-top:6px}
+  #viewer{position:fixed;inset:0;background:rgba(5,9,11,.9);display:none;align-items:center;justify-content:center;z-index:25;padding:20px;flex-direction:column;gap:12px}
+  #viewer img{max-width:100%;max-height:80vh;border-radius:8px}
+  #toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.25);display:none;z-index:40;max-width:90vw;font-weight:500}
+  @media (prefers-reduced-motion: reduce){ *{transition:none!important;scroll-behavior:auto!important} }
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside>
+    <div class="brand">
+      <svg viewBox="-20 -20 40 40" aria-hidden="true"><g fill="#DCE6E8"><path d="M-1.6,-2.5 C-2.8,-8 -2.4,-14 -.8,-18.5 L.8,-18.5 C2,-14 3,-8 1.6,-2.5Z"/><path transform="rotate(120)" d="M-1.6,-2.5 C-2.8,-8 -2.4,-14 -.8,-18.5 L.8,-18.5 C2,-14 3,-8 1.6,-2.5Z"/><path transform="rotate(240)" d="M-1.6,-2.5 C-2.8,-8 -2.4,-14 -.8,-18.5 L.8,-18.5 C2,-14 3,-8 1.6,-2.5Z"/></g><g fill="#D7263D"><rect x="-1" y="-18.6" width="2" height="3"/><rect transform="rotate(120)" x="-1" y="-18.6" width="2" height="3"/><rect transform="rotate(240)" x="-1" y="-18.6" width="2" height="3"/></g><circle r="3.2" fill="#3FB5BF"/></svg>
+      <b>Blade Frame Extractor<small>Inspection video to dataset</small></b>
+    </div>
+    <nav id="tabs">
+      <button data-tab="extract" class="on"><svg class="i" data-i="camera"></svg>Extract</button>
+      <button data-tab="turbines"><svg class="i" data-i="rotor"></svg>Turbines<span class="n" id="tCount">0</span></button>
+      <button data-tab="log"><svg class="i" data-i="list"></svg>Log<span class="n" id="lCount">0</span></button>
+    </nav>
+    <div class="quickwrap">
+      <div class="sidehead">Your turbines</div>
+      <div class="quick" id="quick"></div>
+    </div>
+    <div class="asidefoot" id="storeNote">Frames and log are saved in this browser.</div>
+  </aside>
+
+  <main>
+  <div class="page">
+    <div id="storeWarn" class="warnbar hidden"></div>
+
+    <!-- ============ EXTRACT ============ -->
+    <section id="tab-extract">
+      <input type="file" id="file" accept="video/*" hidden>
+      <div id="emptyExtract">
+        <div class="ph"><h1>Extract frames</h1></div>
+        <div id="drop" tabindex="0" role="button" aria-label="Choose a video">
+          <div class="ic"><svg class="i" data-i="upload"></svg></div>
+          <div class="big">Drop an inspection video here</div>
+          <div class="small">or click to choose a file. MP4, WebM and MOV work in most browsers.</div>
+          <div class="steps">
+            <div><i>1</i><b>Add a video</b><span>A file or a Google Drive link</span></div>
+            <div><i>2</i><b>Tag it</b><span>Turbine, blade and side</span></div>
+            <div><i>3</i><b>Extract</b><span>Capture or batch frames</span></div>
+            <div><i>4</i><b>Download</b><span>Zip per turbine, blade or side</span></div>
+          </div>
+        </div>
+        <div id="driveHome">
+          <div class="panel pad drivebox" id="driveBox">
+            <div class="dhead">
+              <div class="dic"><svg class="i" data-i="link"></svg></div>
+              <div><h2>Or load it from Google Drive</h2><p class="hint">Paste the link to a video shared as “Anyone with the link”. It downloads to this computer, then opens here.</p></div>
+            </div>
+            <form class="drow" id="driveForm" novalidate>
+              <input type="text" id="driveLink" placeholder="https://drive.google.com/file/d/…/view" autocomplete="off" spellcheck="false" aria-label="Google Drive link">
+              <button type="submit" class="primary" id="driveGo"><svg class="i" data-i="download"></svg>Load video</button>
+              <button type="button" id="driveStop" class="hidden">Cancel</button>
+            </form>
+            <div class="progress hidden" id="driveProg"><div></div></div>
+            <div class="note" id="driveNote" role="status"></div>
+          </div>
+        </div>
+      </div>
+
+      <div id="app" class="hidden">
+        <div class="panel ctx">
+          <svg class="af" id="ctxAf" viewBox="0 0 440 150"></svg>
+          <div><span class="lbl">Saving frames to</span><div class="path" id="crumbs"></div></div>
+          <div class="spacer"></div>
+          <button id="editTag"><svg class="i" data-i="edit"></svg>Change</button>
+          <button id="newVid"><svg class="i" data-i="upload"></svg>Next video</button>
+          <button id="driveVid" title="Load the next video from a Google Drive link"><svg class="i" data-i="link"></svg>From Drive</button>
+        </div>
+
+        <div class="grid">
+          <div class="panel pad">
+            <div class="player"><video id="video" playsinline preload="auto"></video></div>
+            <div class="timeline">
+              <input type="range" id="seek" min="0" max="1000" step="1" value="0" aria-label="Position in video">
+              <div class="keepbar" id="keepBar" title="Blue: parts used for frames"></div>
+              <div class="timerow mono"><span id="cur">00:00.000</span><span id="frameNo">frame 0</span><span id="dur">00:00.000</span></div>
+            </div>
+            <div class="transport">
+              <button id="prevS" title="Back 1 second">−1s</button>
+              <button id="prevF" title="Previous frame" class="icon" aria-label="Previous frame"><svg class="i" data-i="stepback"></svg></button>
+              <button id="play" title="Play or pause" aria-label="Play"><svg class="i" data-i="play"></svg></button>
+              <button id="nextF" title="Next frame" class="icon" aria-label="Next frame"><svg class="i" data-i="stepfwd"></svg></button>
+              <button id="nextS" title="Forward 1 second">+1s</button>
+              <div class="spacer"></div>
+              <button id="grab" class="primary"><svg class="i" data-i="camera"></svg>Capture frame</button>
+            </div>
+            <div class="kbd"><kbd>Space</kbd> play · <kbd>←</kbd> <kbd>→</kbd> one frame · <kbd>Shift</kbd> + arrows one second · <kbd>C</kbd> capture · <kbd>I</kbd> <kbd>O</kbd> cut a part</div>
+
+            <div class="trimbox" id="trimBox">
+              <div class="trimhead">
+                <h2>Trim video</h2>
+                <span class="sum" id="trimSum"></span>
+                <div class="spacer"></div>
+                <button id="trimEdit" class="sm"><svg class="i" data-i="scissors"></svg>Edit trim</button>
+              </div>
+              <div id="trimBody" class="hidden">
+                <p class="hint" style="margin-top:4px">Drag the blue handles to drop the start or end. To remove a part in the middle, play to where it starts and press Cut from here, then to where it ends and press …to here. Frames only come from the parts you keep; the video file isn't changed.</p>
+                <div class="ttrack" id="ttrack">
+                  <canvas id="strip" width="1200" height="68"></canvas>
+                  <div id="tlayer"></div>
+                  <div class="thandle" id="hStart" tabindex="0" role="slider" aria-label="Trim start"></div>
+                  <div class="thandle" id="hEnd" tabindex="0" role="slider" aria-label="Trim end"></div>
+                  <div class="tph" id="tph"></div>
+                </div>
+                <div class="tscale mono"><span>0:00</span><span id="tMid"></span><span id="tDur"></span></div>
+                <div class="trow">
+                  <div class="tgroup"><b>Start</b><input type="text" id="tStart" aria-label="Start time"><button id="setStart" class="sm" title="Use the current video position">Set to current</button></div>
+                  <div class="tgroup"><b>End</b><input type="text" id="tEnd" aria-label="End time"><button id="setEnd" class="sm" title="Use the current video position">Set to current</button></div>
+                </div>
+                <div class="trow">
+                  <button id="cutFrom" class="sm cutbtn"><svg class="i" data-i="scissors"></svg>Cut from here <kbd>I</kbd></button>
+                  <button id="cutTo" class="sm cutbtn" disabled>…to here <kbd>O</kbd></button>
+                  <button id="cutCancel" class="sm quiet hidden">Cancel cut</button>
+                  <span class="hint" id="cutHint"></span>
+                </div>
+                <div class="cuts" id="cutList"></div>
+                <div class="tfoot">
+                  <span class="sum" id="keepInfo" style="font-size:13px;color:var(--muted)"></span>
+                  <div class="spacer"></div>
+                  <button id="trimReset" class="sm quiet">Reset</button>
+                  <button id="trimPreview" class="sm"><svg class="i" data-i="play"></svg>Preview</button>
+                  <button id="trimDone" class="primary">Done</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="stack">
+            <div class="panel pad">
+              <h2>Batch extract</h2>
+              <p class="hint">Pull many frames from this video in one go.</p>
+              <div class="seg" id="mode" style="margin-top:14px">
+                <button data-v="interval" class="on">Every N seconds</button>
+                <button data-v="count">N frames</button>
+              </div>
+              <div id="modeInterval">
+                <label class="f" for="interval">Interval in seconds</label>
+                <input type="number" id="interval" value="1" min="0.04" step="0.1">
+              </div>
+              <div id="modeCount" class="hidden">
+                <label class="f" for="count">Number of frames, evenly spaced</label>
+                <input type="number" id="count" value="10" min="1" max="1000" step="1">
+              </div>
+              <div class="rangeLine"><span id="batchRange">Uses the whole video</span><button class="link" id="batchEditTrim">Edit trim</button></div>
+              <label class="check"><input type="checkbox" id="dupOn"> Skip duplicate frames</label>
+              <div id="dupWrap">
+                <label class="f" style="margin-top:8px">Skip a frame when it looks</label>
+                <div class="seg" id="dupLevel">
+                  <button data-v="strict">Almost identical</button>
+                  <button data-v="normal">Very similar</button>
+                  <button data-v="loose">Similar</button>
+                </div>
+                <p class="hint" style="font-size:12px;margin-top:6px">Compared with the last frame kept. Tip: use a short interval like 0.5 s with this on, so you only keep frames where the view has changed.</p>
+              </div>
+              <div style="display:flex;gap:8px;margin-top:16px">
+                <button id="batch" class="primary" style="flex:1;justify-content:center">Extract frames</button>
+                <button id="cancel" class="hidden">Stop</button>
+              </div>
+              <div class="progress" id="prog"><div></div></div>
+              <div class="note" id="batchNote"></div>
+            </div>
+
+            <div class="panel pad">
+              <h2>Image output</h2>
+              <label class="f">Format</label>
+              <div class="seg" id="fmt">
+                <button data-v="png" class="on">PNG</button>
+                <button data-v="jpeg">JPG</button>
+                <button data-v="webp">WebP</button>
+              </div>
+              <div id="qWrap" class="hidden">
+                <label class="f" for="quality">Quality <span id="qVal" class="mono">92</span>%</label>
+                <input type="range" id="quality" min="40" max="100" value="92">
+              </div>
+              <label class="f" for="scale">Size</label>
+              <select id="scale">
+                <option value="1">Original resolution</option>
+                <option value="0.75">75%</option>
+                <option value="0.5">50%</option>
+                <option value="0.25">25%</option>
+              </select>
+            </div>
+
+            <div class="panel pad">
+              <h2>This video</h2>
+              <dl class="info" id="info"></dl>
+              <label class="f" for="fps">Frame rate for stepping</label>
+              <select id="fps">
+                <option value="23.976">23.976</option><option value="24">24</option><option value="25">25</option>
+                <option value="29.97">29.97</option><option value="30" selected>30</option>
+                <option value="50">50</option><option value="59.94">59.94</option><option value="60">60</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="sechead">
+          <h2 id="galTitle">Frames</h2><span class="count" id="cnt">0</span>
+          <div class="spacer"></div>
+          <button id="openTurbine" class="quiet"><svg class="i" data-i="rotor"></svg>Open turbine</button>
+          <button id="dedupeSide" class="quiet" disabled><svg class="i" data-i="layers"></svg>Remove duplicates</button>
+          <button id="zipSide" disabled><svg class="i" data-i="download"></svg>Download this side</button>
+        </div>
+        <div id="gallery" class="gallery"></div>
+      </div>
+    </section>
+
+    <!-- ============ TURBINES ============ -->
+    <section id="tab-turbines" class="hidden"><div id="turbinesView"></div></section>
+
+    <!-- ============ LOG ============ -->
+    <section id="tab-log" class="hidden">
+      <div class="ph"><h1>Inspection log</h1><span class="sub">One entry per video and blade side</span></div>
+      <div class="logtools">
+        <select id="logFilter" aria-label="Filter by turbine"></select>
+        <div class="spacer"></div>
+        <button id="logCsv"><svg class="i" data-i="download"></svg>Export log as CSV</button>
+      </div>
+      <div id="logView"></div>
+    </section>
+  </div>
+  </main>
+</div>
+
+<!-- turbine / blade / side dialog -->
+<div id="tagModal" class="overlay">
+  <form class="dlg" id="tagForm" autocomplete="off" novalidate>
+    <h2>Tag this video</h2>
+    <p class="sub" id="tagSub">Which turbine, blade and side does it show?</p>
+
+    <label class="f" for="turbineIn">Turbine</label>
+    <input type="text" id="turbineIn" list="turbineList" placeholder="e.g. WTG-07" maxlength="60">
+    <datalist id="turbineList"></datalist>
+    <div class="chips" id="turbineChips"></div>
+
+    <label class="f">Blade</label>
+    <div class="opts b3" id="bladeOpts">
+      <button type="button" data-v="1"><b>Blade 1</b></button>
+      <button type="button" data-v="2"><b>Blade 2</b></button>
+      <button type="button" data-v="3"><b>Blade 3</b></button>
+    </div>
+
+    <label class="f">Side — click the cross-section or a button</label>
+    <div class="afpick"><svg id="afPick" viewBox="0 0 440 150" role="group" aria-label="Blade cross-section"></svg></div>
+    <div class="opts s4" id="sideOpts"></div>
+
+    <div class="preview">Saves to <span class="mono" id="tagPreview">—</span></div>
+    <div class="err" id="tagErr" role="alert"></div>
+    <div class="dlgfoot">
+      <button type="button" id="tagCancel" class="quiet">Cancel</button>
+      <button type="submit" class="primary">Save and continue</button>
+    </div>
+  </form>
+</div>
+
+<!-- load from Google Drive (the Drive box moves in here while a video is open) -->
+<div id="driveModal" class="overlay">
+  <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="driveTitle">
+    <h2 id="driveTitle">Load from Google Drive</h2>
+    <p class="sub">Paste the link to a video shared as “Anyone with the link”. It replaces the current video; frames you already saved stay where they are.</p>
+    <div id="driveSlot"></div>
+    <div class="dlgfoot" style="margin-top:14px"><button id="driveClose" class="quiet">Close</button></div>
+  </div>
+</div>
+
+<!-- confirm dialog -->
+<div id="askModal" class="overlay">
+  <div class="dlg" style="max-width:420px">
+    <h2 id="askTitle"></h2>
+    <p class="sub" id="askMsg" style="margin:8px 0 18px"></p>
+    <div class="dlgfoot">
+      <button id="askNo" class="quiet">Cancel</button>
+      <button id="askYes" class="primary">OK</button>
+    </div>
+  </div>
+</div>
+
+<div id="viewer">
+  <img id="vImg" alt="">
+  <div class="mono" id="vName" style="color:#cfd8db;font-size:12px"></div>
+  <div style="display:flex;gap:8px">
+    <button id="vDl" class="primary"><svg class="i" data-i="download"></svg>Download</button>
+    <button id="vClose">Close</button>
+  </div>
+</div>
+<div id="toast" role="status"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const video = $('video'), seek = $('seek');
+const SIDES = [['LE','Leading edge'],['TE','Trailing edge'],['PS','Pressure side'],['SS','Suction side']];
+const BLADES = ['1','2','3'];
+const sideName = s => (SIDES.find(x=>x[0]===s)||[s,s])[1];
+
+// ---------- icons ----------
+const ICONS = {
+  camera:'<path d="M3 8.5A2.5 2.5 0 0 1 5.5 6H7l1.5-2h7L17 6h1.5A2.5 2.5 0 0 1 21 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/><circle cx="12" cy="12.5" r="3.5"/>',
+  rotor:'<circle cx="12" cy="12" r="1.8"/><path d="M12 10.2V3.5M13.6 12.9l5.8 3.4M10.4 12.9l-5.8 3.4"/><path d="M12 22v-8"/>',
+  list:'<path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/>',
+  upload:'<path d="M12 15V4m0 0L7.5 8.5M12 4l4.5 4.5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>',
+  download:'<path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5"/><path d="M4 17v1a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-1"/>',
+  edit:'<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>',
+  trash:'<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/>',
+  play:'<path d="M7 4.5v15l12-7.5z"/>',
+  pause:'<path d="M8 5v14M16 5v14"/>',
+  stepback:'<path d="M6 5v14M19 5.5v13L9 12z"/>',
+  stepfwd:'<path d="M18 5v14M5 5.5v13L15 12z"/>',
+  jump:'<path d="M4 12a8 8 0 1 0 2.3-5.6"/><path d="M4 4v4h4"/>',
+  back:'<path d="M19 12H5m0 0 6-6m-6 6 6 6"/>',
+  chev:'<path d="m6 9 6 6 6-6"/>',
+  x:'<path d="M6 6l12 12M18 6 6 18"/>',
+  warn:'<path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/>',
+  scissors:'<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/>',
+  layers:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
+  link:'<path d="M10 14a4.2 4.2 0 0 0 6 0l3-3a4.2 4.2 0 0 0-6-6l-1 1"/><path d="M14 10a4.2 4.2 0 0 0-6 0l-3 3a4.2 4.2 0 0 0 6 6l1-1"/>'
+};
+const ico = (n, cls='i') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]||''}</svg>`;
+function paintIcons(root=document){ root.querySelectorAll('svg[data-i]').forEach(s=>{ s.setAttribute('viewBox','0 0 24 24'); s.setAttribute('aria-hidden','true'); s.innerHTML = ICONS[s.dataset.i]||''; s.removeAttribute('data-i'); }); }
+paintIcons();
+
+// ---------- airfoil cross-section (LE / TE / PS / SS) ----------
+const AF_PATH = 'M48,80 C48,48 100,30 180,28 C270,26 350,56 412,82 C350,88 270,100 180,104 C100,108 48,106 48,80 Z';
+const AF_ZONES = {
+  LE:'0,0 104,0 104,150 0,150',
+  TE:'340,0 440,0 440,150 340,150',
+  SS:'104,0 340,0 340,82 104,72',
+  PS:'104,72 340,82 340,150 104,150'
+};
+let afN = 0;
+function airfoilSvg(selected, opts={}){
+  const id = 'afc'+(afN++);
+  const lab = opts.labels;
+  const fill = s => s===selected ? 'var(--primary)' : (opts.done && opts.done.has(s) ? 'var(--done)' : 'var(--panel)');
+  let g = `<defs><clipPath id="${id}"><path d="${AF_PATH}"/></clipPath></defs>`;
+  for(const [s, pts] of Object.entries(AF_ZONES))
+    g += `<polygon class="z" data-s="${s}" points="${pts}" clip-path="url(#${id})" fill="${fill(s)}"><title>${s} · ${sideName(s)}</title></polygon>`;
+  g += `<path d="${AF_PATH}" fill="none" stroke="var(--ink)" stroke-width="${opts.stroke||3}"/>`;
+  g += `<line x1="104" y1="38" x2="104" y2="104" stroke="var(--line2)" stroke-width="1.5" stroke-dasharray="4 4"/><line x1="340" y1="60" x2="340" y2="90" stroke="var(--line2)" stroke-width="1.5" stroke-dasharray="4 4"/>`;
+  if(lab){
+    const T = (s,x,y,a) => `<text data-s="${s}" x="${x}" y="${y}" text-anchor="${a}" class="${s===selected?'on':''}">${s}</text>`;
+    g += T('LE',40,85,'end') + T('TE',420,100,'start') + T('SS',222,16,'middle') + T('PS',222,140,'middle');
+  }
+  return g;
+}
+
+let fps = 30, fmt = 'png', objUrl = null, cancelled = false, busy = false;
+let downloads = null;
+let tag = {turbine:'', blade:'', side:''};
+let session = null;
+let curVid = {key:'', name:''};
+let frames = [], logs = [];
+let selTurbine = null, logFilter = '';
+
+(async () => { try { if (window.claude && claude.use) downloads = await claude.use('downloads'); } catch(e) {} })();
+
+// ================= helpers =================
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const clean = s => String(s).trim().replace(/[\\/:*?"<>|]+/g,'').replace(/\s+/g,'_').replace(/_+/g,'_').replace(/^_|_$/g,'');
+const tFolder = t => clean(t) || 'Turbine';
+const folderPath = r => `${tFolder(r.turbine)}/Blade_${r.blade}/${r.side}`;
+const fkey = r => `${r.turbine}|${r.blade}|${r.side}`;
+const byOrder = (a,b) => a.session-b.session || a.time-b.time || a.id-b.id;
+const natural = (a,b) => a.localeCompare(b, undefined, {numeric:true, sensitivity:'base'});
+function fmtTime(t){ if(!isFinite(t)) t=0; const m=Math.floor(t/60), s=t-m*60; return String(m).padStart(2,'0')+':'+s.toFixed(3).padStart(6,'0'); }
+function fmtDate(ts){ const d=new Date(ts); return d.toLocaleDateString(undefined,{day:'2-digit',month:'short',year:'numeric'})+', '+d.toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'}); }
+function fmtBytes(b){ return b>1e9 ? (b/1e9).toFixed(2)+' GB' : (b/1e6).toFixed(1)+' MB'; }
+function toast(msg, ms=2600){ const el=$('toast'); el.textContent=msg; el.style.display='block'; clearTimeout(toast._t); if(ms) toast._t=setTimeout(()=>el.style.display='none',ms); }
+function ext(){ return fmt==='jpeg' ? 'jpg' : fmt; }
+function tagReady(t=tag){ return !!(t.turbine && t.blade && t.side); }
+const plural = (n, w) => `${n} ${w}${n===1?'':'s'}`;
+
+function seqMap(){
+  const groups = {}, m = new Map();
+  frames.forEach(f => (groups[fkey(f)] ??= []).push(f));
+  Object.values(groups).forEach(g => g.sort(byOrder).forEach((f,i)=>m.set(f.id, i+1)));
+  return m;
+}
+function nameFor(f, m = seqMap()){ return `${tFolder(f.turbine)}_Blade_${f.blade}_${f.side}_${m.get(f.id)}.${f.ext}`; }
+function framesWhere(p){ return frames.filter(f => (!p.turbine||f.turbine===p.turbine) && (!p.blade||f.blade===p.blade) && (!p.side||f.side===p.side) && (!p.session||f.session===p.session)).sort(byOrder); }
+function turbineNames(){ return [...new Set([...frames.map(f=>f.turbine), ...logs.map(l=>l.turbine)])].sort(natural); }
+
+const thumbUrls = new Map();
+function thumbUrl(f){ if(!thumbUrls.has(f.id)) thumbUrls.set(f.id, URL.createObjectURL(f.thumb || f.blob)); return thumbUrls.get(f.id); }
+
+// ================= storage (IndexedDB in this browser) =================
+let idb = null, memId = 0;
+function idbOpen(){
+  return new Promise(res=>{
+    try{
+      const r = indexedDB.open('blade-frame-extractor', 1);
+      r.onupgradeneeded = () => {
+        const d = r.result;
+        d.createObjectStore('frames', {keyPath:'id', autoIncrement:true});
+        d.createObjectStore('log', {keyPath:'id', autoIncrement:true});
+      };
+      r.onsuccess = () => res(r.result);
+      r.onerror = r.onblocked = () => res(null);
+    }catch(e){ res(null); }
+  });
+}
+function tx(store, mode, fn){
+  return new Promise((res,rej)=>{
+    const t = idb.transaction(store, mode); let out;
+    const r = fn(t.objectStore(store)); if(r) r.onsuccess = () => out = r.result;
+    t.oncomplete = () => res(out); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error);
+  });
+}
+async function dbPut(store, rec){
+  if(rec.id == null) delete rec.id;
+  if(!idb){ if(rec.id == null) rec.id = ++memId; return rec.id; }
+  const id = await tx(store, 'readwrite', s => s.put(rec)); rec.id = id; return id;
+}
+async function dbDel(store, id){ if(idb) await tx(store, 'readwrite', s => s.delete(id)); }
+async function dbAll(store){ return idb ? (await tx(store, 'readonly', s => s.getAll())) || [] : []; }
+
+async function initStore(){
+  idb = await idbOpen();
+  if(idb){ try{ frames = await dbAll('frames'); logs = await dbAll('log'); } catch(e){ idb = null; } }
+  if(!idb){
+    $('storeWarn').innerHTML = `${ico('warn')}<div><b>Frames won't be kept.</b> This browser is blocking storage, so the log and frames disappear when you close the page. Download your zips before you leave.</div>`;
+    $('storeWarn').classList.remove('hidden');
+    $('storeNote').textContent = 'Storage is blocked — nothing is kept after you close the page.';
+  } else { try{ navigator.storage?.persist?.(); }catch(_){} }
+  try{ const t = JSON.parse(localStorage.getItem('fx_lastTag')||'null'); if(t && t.turbine) tag = t; }catch(_){}
+  renderAll();
+}
+
+// ================= tabs =================
+let curTab = 'extract';
+function showTab(t){
+  curTab = t;
+  document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on', b.dataset.tab===t));
+  ['extract','turbines','log'].forEach(x=>$('tab-'+x).classList.toggle('hidden', x!==t));
+  if(t!=='extract') video.pause();
+  renderAll();
+  window.scrollTo({top:0});
+}
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{ if(b.dataset.tab==='turbines') selTurbine=null; showTab(b.dataset.tab); });
+function openTurbine(name){ selTurbine = name; showTab('turbines'); }
+
+// ================= tag dialog =================
+let draft = {}, onTagDone = null;
+$('sideOpts').innerHTML = SIDES.map(([k,n])=>`<button type="button" data-v="${k}"><b>${k}</b><small>${n}</small></button>`).join('');
+function tagModalOpen(){ return $('tagModal').style.display==='flex'; }
+function openTagModal(first, then){
+  draft = {...tag}; onTagDone = then || null;
+  $('turbineIn').value = draft.turbine || '';
+  const names = turbineNames();
+  $('turbineList').innerHTML = names.map(n=>`<option value="${esc(n)}">`).join('');
+  $('turbineChips').innerHTML = names.slice(0,10).map(n=>`<button type="button" data-n="${esc(n)}">${esc(n)}</button>`).join('');
+  $('turbineChips').querySelectorAll('button').forEach(b=>b.onclick=()=>{ $('turbineIn').value=b.dataset.n; syncTag(); });
+  $('tagCancel').classList.toggle('hidden', first && !tagReady());
+  $('tagSub').textContent = first ? 'Which turbine, blade and side does it show?' : 'New frames will be saved here. Frames already saved stay where they are.';
+  $('tagErr').textContent = ''; syncTag();
+  $('tagModal').style.display = 'flex';
+  setTimeout(()=>$('turbineIn').focus(), 50);
+}
+function matchTurbine(name){ const n = name.trim(); return turbineNames().find(x=>x.toLowerCase()===n.toLowerCase()) || n; }
+function syncTag(){
+  $('tagErr').textContent = '';
+  draft.turbine = $('turbineIn').value.trim();
+  $('bladeOpts').querySelectorAll('button').forEach(b=>b.classList.toggle('on', b.dataset.v===draft.blade));
+  $('sideOpts').querySelectorAll('button').forEach(b=>b.classList.toggle('on', b.dataset.v===draft.side));
+  $('turbineChips').querySelectorAll('button').forEach(b=>b.classList.toggle('on', b.dataset.n.toLowerCase()===draft.turbine.toLowerCase()));
+  $('afPick').innerHTML = airfoilSvg(draft.side, {labels:true});
+  $('afPick').querySelectorAll('[data-s]').forEach(z=>z.onclick=()=>{ draft.side=z.dataset.s; syncTag(); });
+  $('tagPreview').textContent = tagReady(draft) && clean(draft.turbine) ? folderPath({...draft, turbine:matchTurbine(draft.turbine)}) + '/' : 'choose a turbine, blade and side';
+}
+$('turbineIn').oninput = syncTag;
+$('bladeOpts').querySelectorAll('button').forEach(b=>b.onclick=()=>{ draft.blade=b.dataset.v; syncTag(); });
+$('sideOpts').querySelectorAll('button').forEach(b=>b.onclick=()=>{ draft.side=b.dataset.v; syncTag(); });
+$('tagCancel').onclick = () => { $('tagModal').style.display='none'; onTagDone=null; if(pendingTrim){ pendingTrim=false; openTrim(); } };
+$('tagForm').onsubmit = e => {
+  e.preventDefault(); syncTag();
+  if(!clean(draft.turbine)){ $('tagErr').textContent='Enter the turbine name.'; $('turbineIn').focus(); return; }
+  if(!draft.blade){ $('tagErr').textContent='Choose blade 1, 2 or 3.'; return; }
+  if(!draft.side){ $('tagErr').textContent='Choose the side: LE, TE, PS or SS.'; return; }
+  setTag({turbine:matchTurbine(draft.turbine), blade:draft.blade, side:draft.side});
+  $('tagModal').style.display = 'none';
+  if(pendingTrim){ pendingTrim=false; openTrim(); }
+  if(onTagDone){ const f=onTagDone; onTagDone=null; f(); }
+};
+function setTag(t){
+  const changed = fkey(t)!==fkey(tag);
+  tag = {...t};
+  if(changed) session = null;
+  try{ localStorage.setItem('fx_lastTag', JSON.stringify(tag)); }catch(_){}
+  renderAll();
+}
+$('editTag').onclick = () => openTagModal(false);
+
+// ================= loading video =================
+$('drop').onclick = () => $('file').click();
+$('drop').onkeydown = e => { if(e.key==='Enter'||e.key===' '){ e.preventDefault(); $('file').click(); } };
+$('newVid').onclick = () => $('file').click();
+$('file').onchange = e => { if(e.target.files[0]) load(e.target.files[0]); e.target.value=''; };
+['dragenter','dragover'].forEach(ev=>document.addEventListener(ev,e=>{e.preventDefault(); if(curTab==='extract') $('drop').classList.add('over');}));
+['dragleave','drop'].forEach(ev=>document.addEventListener(ev,e=>{e.preventDefault();$('drop').classList.remove('over');}));
+document.addEventListener('drop', e=>{
+  const f=e.dataTransfer?.files?.[0];
+  if(f){ if(curTab!=='extract') showTab('extract'); load(f); return; }
+  const link = (e.dataTransfer?.getData('text/uri-list') || e.dataTransfer?.getData('text/plain') || '').trim().split(/\s+/)[0];
+  if(link && parseDriveLink(link)){ if(curTab!=='extract') showTab('extract'); openDrive(link); }
+});
+
+const isVideo = (name, type='') => type.startsWith('video/') || /\.(mp4|webm|mov|mkv|m4v|ogv|avi)$/i.test(name);
+// src (optional): {key, label} for videos that didn't come from a local file, e.g. Google Drive
+function load(file, src={}){
+  if(!isVideo(file.name, file.type)){ toast('That file isn\'t a video. Choose an MP4, WebM or MOV.'); return; }
+  if(!src.key && driveCtl) driveCtl.abort();          // a dropped file wins over a Drive download in progress
+  if(objUrl) URL.revokeObjectURL(objUrl);
+  objUrl = URL.createObjectURL(file);
+  curVid = {key: src.key || `${file.name}|${file.size}|${file.lastModified}`, name:file.name};
+  session = null; pendingTrim = true; trimOpen = false; cutStart = null;
+  video.src = objUrl;
+  video.onerror = () => toast('This browser can\'t play that video format. Convert it to MP4 (H.264) or WebM.', 5000);
+  video.onloadedmetadata = () => {
+    $('emptyExtract').classList.add('hidden'); $('app').classList.remove('hidden');
+    $('dur').textContent = fmtTime(video.duration);
+    loadTrim(); buildStrip();
+    $('info').innerHTML = `<dt>File</dt><dd>${esc(file.name)}</dd>${src.label ? `<dt>Source</dt><dd>${esc(src.label)}</dd>` : ''}<dt>Resolution</dt><dd>${video.videoWidth} × ${video.videoHeight}</dd><dt>Length</dt><dd class="mono">${fmtTime(video.duration)}</dd><dt>Size</dt><dd>${(file.size/1048576).toFixed(1)} MB</dd>`;
+    detectFps(); updateUI();
+    openTagModal(true);
+  };
+}
+function detectFps(){
+  if(!video.requestVideoFrameCallback) return;
+  const probe = document.createElement('video'); probe.muted = true; probe.src = objUrl; probe.playsInline = true;
+  let last=null, diffs=[];
+  const cb = (now, meta) => {
+    if(last!==null){ const d=meta.mediaTime-last; if(d>0.004 && d<0.2) diffs.push(d); }
+    last = meta.mediaTime;
+    if(diffs.length < 20) probe.requestVideoFrameCallback(cb);
+    else {
+      probe.pause(); probe.removeAttribute('src'); probe.load();
+      diffs.sort((a,b)=>a-b); const est = 1/diffs[Math.floor(diffs.length/2)];
+      const best = [...$('fps').options].map(o=>+o.value).reduce((a,b)=>Math.abs(b-est)<Math.abs(a-est)?b:a);
+      if(Math.abs(best-est)/est < 0.06){ $('fps').value=String(best); fps=best; updateUI(); }
+    }
+  };
+  probe.requestVideoFrameCallback(cb); probe.play().catch(()=>{});
+}
+
+// ================= load from Google Drive =================
+// Drive doesn't let a web page read its files directly, so the local server
+// (server.py, started by start.bat) downloads the file and streams it to this page.
+// The video then opens exactly like a dropped file.
+let driveCtl = null, driveReady = null;
+const VIDEO_TYPES = {mp4:'video/mp4', m4v:'video/mp4', mov:'video/quicktime', webm:'video/webm', mkv:'video/x-matroska', ogv:'video/ogg', avi:'video/x-msvideo'};
+function parseDriveLink(s){
+  s = String(s || '').trim();
+  if(/^[\w-]{25,}$/.test(s)) return {id:s};                              // a bare file ID
+  let u; try{ u = new URL(s); }catch(_){ return null; }
+  if(!/^(drive|docs)\.google\.com$|^drive\.usercontent\.google\.com$/.test(u.hostname)) return null;
+  if(/\/folders\//.test(u.pathname)) return {folder:true};
+  if(/^\/(document|spreadsheets|presentation|forms)\//.test(u.pathname)) return {doc:true};
+  const id = (u.pathname.match(/\/d\/([\w-]{10,})/) || [])[1] || u.searchParams.get('id');
+  return id && /^[\w-]{10,}$/.test(id) ? {id, rk: u.searchParams.get('resourcekey') || ''} : null;
+}
+function driveMsg(html, bad=false){ const n = $('driveNote'); n.innerHTML = html; n.classList.toggle('bad', bad); }
+function driveBusy(on){
+  $('driveGo').classList.toggle('hidden', on); $('driveStop').classList.toggle('hidden', !on);
+  $('driveLink').disabled = on; $('driveClose').disabled = on;
+  $('driveProg').classList.toggle('hidden', !on); $('driveProg').firstElementChild.style.width = '0';
+}
+async function checkDrive(){
+  if(driveReady !== null) return driveReady;
+  try{ const r = await fetch('api/ping', {cache:'no-store'}); driveReady = r.ok && !!(await r.json()).drive; }
+  catch(_){ driveReady = false; }
+  if(!driveReady){
+    driveMsg('Loading from Google Drive needs the app opened with <b>start.bat</b> (on a Mac or Linux, <b>start.sh</b>). Until then, download the video from Drive and add it as a file.', true);
+    $('driveLink').disabled = $('driveGo').disabled = true;
+  }
+  return driveReady;
+}
+const driveModalOpen = () => $('driveModal').style.display === 'flex';
+function openDrive(link){
+  if(!$('app').classList.contains('hidden') && !driveModalOpen()){      // a video is open: use the dialog
+    $('driveSlot').appendChild($('driveBox'));
+    $('driveModal').style.display = 'flex';
+    if(driveReady && !driveCtl) driveMsg('');
+  }
+  if(driveCtl) return;
+  if(link){ $('driveLink').value = link; loadFromDrive(); }
+  else setTimeout(() => $('driveLink').focus(), 50);
+}
+function closeDrive(){
+  if(driveCtl) return;                                                   // cancel the download first
+  $('driveModal').style.display = 'none';
+  $('driveHome').appendChild($('driveBox'));
+}
+const fmtLeft = s => s < 60 ? `${Math.ceil(s)} s` : `${Math.ceil(s/60)} min`;
+async function loadFromDrive(){
+  if(driveCtl || !(await checkDrive())) return;
+  const link = $('driveLink').value.trim(), d = parseDriveLink(link);
+  if(!link){ driveMsg('Paste a Google Drive link first.', true); $('driveLink').focus(); return; }
+  if(!d){ driveMsg('That isn\'t a Google Drive link. In Drive, right-click the video, choose <b>Share → Copy link</b>, and paste it here.', true); return; }
+  if(d.folder){ driveMsg('That\'s a link to a folder. Open the folder, right-click the video, choose <b>Share → Copy link</b>, and paste that link here.', true); return; }
+  if(d.doc){ driveMsg('That\'s a Google Docs, Sheets or Slides link, not a video.', true); return; }
+  const ctl = driveCtl = new AbortController();
+  driveBusy(true); driveMsg('Connecting to Google Drive…');
+  try{
+    const res = await fetch(`api/drive?id=${encodeURIComponent(d.id)}${d.rk ? '&rk='+encodeURIComponent(d.rk) : ''}`, {signal:ctl.signal, cache:'no-store'});
+    if(!res.ok){ let m = ''; try{ m = (await res.json()).error; }catch(_){} throw new Error(m || `Google Drive returned an error (${res.status}). Try again.`); }
+    let name = 'drive-video.mp4'; try{ name = decodeURIComponent(res.headers.get('X-File-Name') || '') || name; }catch(_){}
+    let type = (res.headers.get('Content-Type') || '').split(';')[0].trim();
+    if(!isVideo(name, type)){ ctl.abort(); throw new Error(`“${name}” isn't a video. Choose an MP4, WebM or MOV.`); }
+    if(!type.startsWith('video/')) type = VIDEO_TYPES[name.split('.').pop().toLowerCase()] || 'video/mp4';
+    const total = +res.headers.get('Content-Length') || 0, bar = $('driveProg').firstElementChild, t0 = performance.now();
+    let got = 0, shown = 0;
+    const show = () => {
+      const secs = (performance.now() - t0) / 1000, rate = got / Math.max(secs, 1e-3);
+      let s = `Downloading <b>${esc(name)}</b> · ${fmtBytes(got)}${total ? ' of ' + fmtBytes(total) : ''}`;
+      if(secs > 1.5 && rate > 0){ s += ` · ${(rate/1e6).toFixed(1)} MB/s`; if(total > got) s += ` · about ${fmtLeft((total - got) / rate)} left`; }
+      driveMsg(s); if(total) bar.style.width = (got / total * 100).toFixed(1) + '%';
+    };
+    show();
+    const counted = res.body.pipeThrough(new TransformStream({transform(chunk, c){
+      got += chunk.byteLength; const now = performance.now(); if(now - shown > 150){ shown = now; show(); } c.enqueue(chunk);
+    }}));
+    const blob = await new Response(counted).blob();
+    if(total && blob.size < total) throw new Error('The download stopped before the end. Check the connection and try again.');
+    const file = new File([blob], name, {type, lastModified: Date.parse(res.headers.get('X-File-Modified') || '') || Date.now()});
+    driveCtl = null; driveBusy(false); driveMsg(''); $('driveLink').value = '';
+    closeDrive();
+    load(file, {key:'gdrive:' + d.id, label:'Google Drive'});
+  }catch(e){
+    if(ctl.signal.aborted && (e.name === 'AbortError' || e instanceof TypeError)) driveMsg('Download cancelled.');
+    else if(e instanceof TypeError) driveMsg('The download was interrupted. Check that the start.bat window is still open and this computer is online, then try again.', true);
+    else driveMsg(esc(e.message), true);
+  }finally{
+    if(driveCtl === ctl){ driveCtl = null; driveBusy(false); }
+  }
+}
+$('driveForm').onsubmit = e => { e.preventDefault(); loadFromDrive(); };
+$('driveLink').addEventListener('paste', () => setTimeout(() => { if(parseDriveLink($('driveLink').value)?.id) loadFromDrive(); }, 0));
+$('driveStop').onclick = () => driveCtl?.abort();
+$('driveVid').onclick = () => openDrive();
+$('driveClose').onclick = closeDrive;
+checkDrive();
+
+
+// ================= trim & cut =================
+// A trim never changes the video file: it only marks which parts frames may come from.
+let trim = null, trimOpen = false, pendingTrim = false, cutStart = null, previewing = false, stripToken = 0;
+const D_ = () => video.duration || 0;
+const pct = t => (D_() ? Math.max(0, Math.min(100, t / D_() * 100)) : 0) + '%';
+function fmtT(t){ t = Math.max(0, t||0); const m = Math.floor(t/60), s = t - m*60; return `${m}:${s.toFixed(1).padStart(4,'0')}`; }
+function fmtDur(t){ const s = Math.round(t||0), m = Math.floor(s/60); return `${m}:${String(s%60).padStart(2,'0')}`; }
+function parseT(str){
+  str = String(str).trim(); if(!str) return NaN;
+  if(str.includes(':')){ const [m, sec] = str.split(':'); return (+m)*60 + (+sec); }
+  return +str;
+}
+function keptRanges(tr = trim){
+  const D = D_(); if(!tr) return D ? [[0, D]] : [];
+  let r = [[tr.start, tr.end]];
+  for(const [a,b] of tr.cuts){
+    const out = [];
+    for(const [x,y] of r){
+      if(b <= x || a >= y){ out.push([x,y]); continue; }
+      if(a > x) out.push([x,a]);
+      if(b < y) out.push([b,y]);
+    }
+    r = out;
+  }
+  return r.filter(([x,y]) => y - x > 0.01);
+}
+const keptDur = () => keptRanges().reduce((s,[a,b]) => s + b - a, 0);
+const isKept = t => keptRanges().some(([a,b]) => t >= a - 1e-3 && t <= b + 1e-3);
+function trimmed(){ const D = D_(); return !!(trim && (trim.start > 0.01 || trim.end < D - 0.01 || trim.cuts.length)); }
+function snapKept(t, dir){            // nearest kept moment in the given direction
+  const r = keptRanges(); if(!r.length) return t;
+  if(r.some(([a,b]) => t >= a && t <= b)) return t;
+  if(dir >= 0){ const nx = r.find(([a]) => a > t); return nx ? nx[0] : r[r.length-1][1] - 0.001; }
+  const pv = [...r].reverse().find(([,b]) => b < t); return pv ? pv[1] - 0.001 : r[0][0];
+}
+function keptTimeAt(k){                // k seconds into the kept footage -> real video time
+  const r = keptRanges();
+  for(const [a,b] of r){ if(k <= b - a) return a + k; k -= b - a; }
+  return r.length ? r[r.length-1][1] - 0.001 : 0;
+}
+const rangesText = rs => (rs||[]).map(([a,b]) => `${fmtT(a)}-${fmtT(b)}`).join('; ');
+function keptInfo(){ return {total:D_(), kept:keptDur(), cuts:trim ? trim.cuts.length : 0, ranges:keptRanges().map(([a,b])=>[+a.toFixed(3), +b.toFixed(3)])}; }
+function keptLabel(k){
+  if(!k) return '<span style="color:var(--faint)">–</span>';
+  if(Math.abs(k.kept - k.total) < 0.05 && !k.cuts) return 'Whole video';
+  return `${fmtDur(k.kept)} of ${fmtDur(k.total)}${k.cuts ? `, ${plural(k.cuts,'cut')}` : ''}`;
+}
+function trimKey(){ return 'fx_trim:' + curVid.key; }
+function loadTrim(){
+  const D = D_(); trim = {start:0, end:D, cuts:[]};
+  try{
+    const t = JSON.parse(localStorage.getItem(trimKey()) || 'null');
+    if(t && Math.abs((t.dur||0) - D) < 0.05){ trim = {start:t.start, end:t.end, cuts:t.cuts||[]}; if(trimmed()) toast('Restored the trim you set for this video before.', 3500); }
+  }catch(_){}
+  renderTrim();
+}
+function saveTrim(){
+  try{ if(trimmed()) localStorage.setItem(trimKey(), JSON.stringify({...trim, dur:D_()})); else localStorage.removeItem(trimKey()); }catch(_){}
+  session = null;        // a changed trim starts a new log entry, so the log says exactly what was used
+  renderTrim();
+}
+function setStart(t){ const D = D_(); trim.start = Math.max(0, Math.min(t, trim.end - 0.2)); trim.cuts = normCuts(trim.cuts); saveTrim(); }
+function setEnd(t){ const D = D_(); trim.end = Math.min(D, Math.max(t, trim.start + 0.2)); trim.cuts = normCuts(trim.cuts); saveTrim(); }
+function normCuts(cuts){
+  const c = cuts.map(([a,b]) => [Math.max(trim.start, Math.min(a,b)), Math.min(trim.end, Math.max(a,b))])
+                .filter(([a,b]) => b - a >= 0.05).sort((x,y) => x[0] - y[0]);
+  const out = [];
+  for(const r of c){ const l = out[out.length-1]; if(l && r[0] <= l[1]) l[1] = Math.max(l[1], r[1]); else out.push([...r]); }
+  return out;
+}
+function markCutFrom(){
+  video.pause(); cutStart = video.currentTime;
+  if(!isKept(cutStart)) toast('That moment is already removed. Move to a kept part first.');
+  renderTrim();
+}
+function markCutTo(){
+  if(cutStart == null) return;
+  video.pause();
+  const a = Math.min(cutStart, video.currentTime), b = Math.max(cutStart, video.currentTime);
+  cutStart = null;
+  if(b - a < 0.05){ toast('The cut is too short. Play forward to where the unwanted part ends, then press …to here.'); renderTrim(); return; }
+  trim.cuts = normCuts([...trim.cuts, [a,b]]); saveTrim();
+  toast(`Cut ${fmtT(a)} – ${fmtT(b)} (${(b-a).toFixed(1)} s) removed`);
+}
+function openTrim(){
+  if(!trim) return;
+  trimOpen = true; video.pause(); previewing = false;
+  $('trimBody').classList.remove('hidden'); $('trimEdit').classList.add('hidden');
+  renderTrim();
+  $('trimBox').scrollIntoView({behavior:'smooth', block:'nearest'});
+}
+function closeTrim(){
+  trimOpen = false; cutStart = null; previewing = false; video.pause();
+  $('trimBody').classList.add('hidden'); $('trimEdit').classList.remove('hidden');
+  if(trimmed() && !isKept(video.currentTime)) video.currentTime = snapKept(video.currentTime, 1);
+  renderTrim();
+}
+function renderTrim(){
+  if(!trim) return;
+  const D = D_(), K = keptDur(), kr = keptRanges();
+  const sum = trimmed()
+    ? `Keeping <b>${fmtDur(K)}</b> of ${fmtDur(D)}${trim.cuts.length ? `, ${plural(trim.cuts.length,'cut')}` : ''}`
+    : `Using the whole video (${fmtDur(D)})`;
+  $('trimSum').innerHTML = sum;
+  $('keepInfo').innerHTML = sum;
+  $('batchRange').innerHTML = trimmed() ? `Uses the kept parts: <b>${fmtDur(K)}</b> of ${fmtDur(D)}` : `Uses the whole video (<b>${fmtDur(D)}</b>)`;
+  $('keepBar').innerHTML = kr.map(([a,b]) => `<span style="left:${pct(a)};width:${(b-a)/D*100}%"></span>`).join('');
+  // track overlays
+  let h = '';
+  if(trim.start > 0.01) h += `<div class="tshade" style="left:0;width:${pct(trim.start)}"></div>`;
+  if(trim.end < D - 0.01) h += `<div class="tshade" style="left:${pct(trim.end)};right:0"></div>`;
+  trim.cuts.forEach(([a,b]) => h += `<div class="tshade cut" style="left:${pct(a)};width:${(b-a)/D*100}%" title="Cut ${fmtT(a)} – ${fmtT(b)}"></div>`);
+  kr.forEach(([a,b]) => h += `<div class="tkept" style="left:${pct(a)};width:${(b-a)/D*100}%"></div>`);
+  if(cutStart != null){ const t = video.currentTime, a = Math.min(cutStart,t), b = Math.max(cutStart,t); h += `<div class="tshade pending" style="left:${pct(a)};width:${(b-a)/D*100}%"></div>`; }
+  $('tlayer').innerHTML = h;
+  $('hStart').style.left = pct(trim.start); $('hEnd').style.left = pct(trim.end);
+  $('tph').style.left = pct(video.currentTime);
+  $('tDur').textContent = fmtT(D); $('tMid').textContent = fmtT(D/2);
+  if(document.activeElement !== $('tStart')) $('tStart').value = fmtT(trim.start);
+  if(document.activeElement !== $('tEnd')) $('tEnd').value = fmtT(trim.end);
+  // cut buttons
+  $('cutFrom').classList.toggle('armed', cutStart != null);
+  $('cutTo').disabled = cutStart == null;
+  $('cutCancel').classList.toggle('hidden', cutStart == null);
+  $('cutHint').textContent = cutStart != null ? `Cut starts at ${fmtT(cutStart)}. Play or step to where the unwanted part ends, then press …to here.` : '';
+  $('cutList').innerHTML = trim.cuts.map(([a,b],i) => `<span class="chip"><button class="go" data-go="${a}" title="Show this part">✂ ${fmtT(a)} – ${fmtT(b)} <span style="color:var(--muted)">(${(b-a).toFixed(1)} s)</span></button><button data-rm="${i}" title="Keep this part again" aria-label="Remove cut">${ico('x')}</button></span>`).join('');
+  $('cutList').querySelectorAll('[data-go]').forEach(b => b.onclick = () => { video.pause(); video.currentTime = +b.dataset.go; });
+  $('cutList').querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { trim.cuts.splice(+b.dataset.rm, 1); saveTrim(); });
+  $('trimReset').disabled = !trimmed();
+  $('trimDone').textContent = trimmed() ? 'Done' : 'Use whole video';
+  $('trimPreview').innerHTML = previewing ? ico('pause') + 'Stop preview' : ico('play') + 'Preview';
+}
+// track interactions: click to seek, drag handles
+function trackTime(ev){ const r = $('ttrack').getBoundingClientRect(); return Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width)) * D_(); }
+function dragHandle(which){
+  return ev => {
+    ev.preventDefault(); ev.stopPropagation(); video.pause();
+    const h = ev.currentTarget; h.setPointerCapture(ev.pointerId);
+    const move = e => { const t = trackTime(e); if(which === 'start') trim.start = Math.max(0, Math.min(t, trim.end - 0.2)); else trim.end = Math.min(D_(), Math.max(t, trim.start + 0.2)); video.currentTime = which === 'start' ? trim.start : trim.end; renderTrim(); };
+    const up = () => { h.removeEventListener('pointermove', move); h.removeEventListener('pointerup', up); h.removeEventListener('pointercancel', up); trim.cuts = normCuts(trim.cuts); saveTrim(); };
+    h.addEventListener('pointermove', move); h.addEventListener('pointerup', up); h.addEventListener('pointercancel', up);
+  };
+}
+$('hStart').addEventListener('pointerdown', dragHandle('start'));
+$('hEnd').addEventListener('pointerdown', dragHandle('end'));
+[['hStart', setStart, () => trim.start], ['hEnd', setEnd, () => trim.end]].forEach(([id, set, get]) => {
+  $(id).addEventListener('keydown', e => {
+    if(e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault(); e.stopPropagation();
+    const d = (e.key === 'ArrowRight' ? 1 : -1) * (e.shiftKey ? 1 : 1/fps);
+    set(get() + d); video.currentTime = get();
+  });
+});
+$('ttrack').addEventListener('pointerdown', ev => { if(ev.target.closest('.thandle')) return; video.pause(); video.currentTime = trackTime(ev); });
+$('setStart').onclick = () => setStart(video.currentTime);
+$('setEnd').onclick = () => setEnd(video.currentTime);
+$('tStart').onchange = e => { const t = parseT(e.target.value); if(isFinite(t)) setStart(t); else renderTrim(); };
+$('tEnd').onchange = e => { const t = parseT(e.target.value); if(isFinite(t)) setEnd(t); else renderTrim(); };
+$('cutFrom').onclick = markCutFrom;
+$('cutTo').onclick = markCutTo;
+$('cutCancel').onclick = () => { cutStart = null; renderTrim(); };
+$('trimReset').onclick = () => { trim = {start:0, end:D_(), cuts:[]}; cutStart = null; saveTrim(); };
+$('trimEdit').onclick = openTrim;
+$('batchEditTrim').onclick = openTrim;
+$('trimDone').onclick = () => { closeTrim(); toast(trimmed() ? `Trim saved. Frames will only come from the ${fmtDur(keptDur())} you kept.` : 'Using the whole video.'); };
+$('trimPreview').onclick = () => {
+  if(previewing){ previewing = false; video.pause(); renderTrim(); return; }
+  const r = keptRanges(); if(!r.length){ toast('Nothing is kept: the trim removes the whole video.'); return; }
+  previewing = true; cutStart = null;
+  if(!isKept(video.currentTime) || video.currentTime >= r[r.length-1][1] - 0.05) video.currentTime = r[0][0];
+  video.play(); renderTrim();
+};
+// During normal playback (trim closed) and Preview, jump over removed parts
+function skipRemoved(){
+  if(video.paused || !trim || !trimmed() || (trimOpen && !previewing)) return;
+  const t = video.currentTime, r = keptRanges();
+  if(isKept(t)) return;
+  const last = r.length ? r[r.length-1][1] : 0;
+  if(!r.length || t >= last - 0.01){ video.pause(); video.currentTime = Math.max(0, last - 0.001); if(previewing){ previewing = false; renderTrim(); } return; }
+  video.currentTime = snapKept(t, 1);
+}
+video.addEventListener('timeupdate', skipRemoved);
+(function loop(){
+  if(video.requestVideoFrameCallback){ const cb = () => { skipRemoved(); if(trimOpen && cutStart != null) renderTrim(); video.requestVideoFrameCallback(cb); }; video.requestVideoFrameCallback(cb); }
+})();
+video.addEventListener('pause', () => { if(previewing){ previewing = false; renderTrim(); } });
+video.addEventListener('seeked', () => { if(trimOpen && cutStart != null) renderTrim(); });
+// Filmstrip of 12 frames behind the trim bar, built in the background
+async function buildStrip(){
+  const token = ++stripToken, D = D_();
+  const cv = $('strip'), cx = cv.getContext('2d'); cx.fillStyle = '#05090b'; cx.fillRect(0, 0, cv.width, cv.height);
+  const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto';
+  v.style.cssText = 'position:fixed;left:-9999px;top:0;width:2px;height:2px;opacity:0;pointer-events:none';
+  document.body.appendChild(v); v.src = objUrl;
+  await new Promise(r => { if(v.readyState >= 2) return r(); v.addEventListener('loadeddata', r, {once:true}); setTimeout(r, 5000); });
+  const n = 12, w = cv.width / n, h = cv.height;
+  for(let i = 0; i < n && token === stripToken; i++){
+    await waitSeek(v, D * (i + 0.5) / n);
+    if(token !== stripToken) break;
+    const vw = v.videoWidth, vh = v.videoHeight; if(!vw) continue;
+    const sc = Math.max(w / vw, h / vh), sw = w / sc, sh = h / sc;
+    cx.drawImage(v, (vw - sw) / 2, (vh - sh) / 2, sw, sh, i * w, 0, w, h);
+  }
+  v.removeAttribute('src'); v.load(); v.remove();
+}
+
+// ================= player =================
+function updateUI(){
+  const t = video.currentTime||0;
+  $('cur').textContent = fmtTime(t); $('frameNo').textContent = 'frame ' + Math.round(t*fps);
+  if(video.duration) seek.value = Math.round(t/video.duration*1000);
+  $('play').innerHTML = video.paused ? ico('play')+'Play' : ico('pause')+'Pause';
+  if(trim) $('tph').style.left = pct(t);
+}
+['timeupdate','seeked','play','pause'].forEach(e=>video.addEventListener(e, updateUI));
+seek.oninput = () => { video.pause(); video.currentTime = seek.value/1000*video.duration; };
+$('play').onclick = () => video.paused ? video.play() : video.pause();
+const step = d => {
+  video.pause();
+  let t = Math.min(Math.max(0, video.currentTime + d), video.duration);
+  if(!trimOpen && trimmed() && !isKept(t)) t = snapKept(t, Math.sign(d));   // jump over removed parts
+  video.currentTime = t;
+};
+$('prevF').onclick = () => step(-1/fps); $('nextF').onclick = () => step(1/fps);
+$('prevS').onclick = () => step(-1);     $('nextS').onclick = () => step(1);
+$('fps').onchange = e => { fps = +e.target.value; updateUI(); };
+document.addEventListener('keydown', e=>{
+  if(e.key==='Escape'){ if(driveModalOpen()) closeDrive(); closeViewer(); return; }
+  if(curTab!=='extract' || $('app').classList.contains('hidden') || tagModalOpen() || driveModalOpen() || $('askModal').style.display==='flex' || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+  if(e.key===' '){ e.preventDefault(); $('play').click(); }
+  else if(e.key==='ArrowLeft'){ e.preventDefault(); step(e.shiftKey?-1:-1/fps); }
+  else if(e.key==='ArrowRight'){ e.preventDefault(); step(e.shiftKey?1:1/fps); }
+  else if(e.key==='c'||e.key==='C'){ e.preventDefault(); $('grab').dispatchEvent(new MouseEvent('click', {shiftKey:e.shiftKey})); }
+  else if(e.key==='i'||e.key==='I'){ e.preventDefault(); if(!trimOpen) openTrim(); markCutFrom(); }
+  else if(e.key==='o'||e.key==='O'){ e.preventDefault(); if(cutStart!=null) markCutTo(); else toast('Press I first, at the start of the part to remove.'); }
+});
+function segment(id, cb){ $(id).querySelectorAll('button').forEach(b=>b.onclick=()=>{ $(id).querySelectorAll('button').forEach(x=>x.classList.remove('on')); b.classList.add('on'); cb(b.dataset.v); }); }
+segment('fmt', v=>{ fmt=v; $('qWrap').classList.toggle('hidden', v==='png'); });
+segment('mode', v=>{ $('modeInterval').classList.toggle('hidden', v!=='interval'); $('modeCount').classList.toggle('hidden', v!=='count'); });
+$('quality').oninput = e => $('qVal').textContent = e.target.value;
+
+// ================= capture =================
+function waitSeek(v, t){
+  const target = Math.min(Math.max(t,0), Math.max(0, v.duration - 0.001));
+  return new Promise(res=>{
+    let finished=false;
+    const finish = () => { if(finished) return; finished=true; v.removeEventListener('seeked', onSeeked); clearTimeout(timer); res(); };
+    const onSeeked = () => { const ready = () => v.readyState>=2 ? setTimeout(finish,20) : v.addEventListener('canplay', ready, {once:true}); ready(); };
+    const timer = setTimeout(finish, 4000);
+    v.addEventListener('seeked', onSeeked);
+    v.currentTime = target;
+  });
+}
+function toBlob(c, type, q){ return new Promise((res,rej)=>c.toBlob(b=>b?res(b):rej(new Error('encode failed')), type, q)); }
+async function grab(v){
+  const s = parseFloat($('scale').value);
+  const w = Math.max(1, Math.round(v.videoWidth*s)), h = Math.max(1, Math.round(v.videoHeight*s));
+  const c = document.createElement('canvas'); c.width=w; c.height=h;
+  const ctx = c.getContext('2d');
+  if(fmt==='jpeg'){ ctx.fillStyle='#000'; ctx.fillRect(0,0,w,h); }
+  ctx.drawImage(v,0,0,w,h);
+  const blob = await toBlob(c, 'image/'+fmt, fmt==='png'?undefined:$('quality').value/100);
+  const tw = 320, th = Math.max(1, Math.round(h*tw/w));
+  const tc = document.createElement('canvas'); tc.width=tw; tc.height=th;
+  tc.getContext('2d').drawImage(c,0,0,tw,th);
+  const thumb = await toBlob(tc, 'image/jpeg', 0.75);
+  return {blob, thumb};
+}
+// ================= duplicate detection =================
+// Each frame gets a tiny greyscale fingerprint (32×18). Two frames are "the same" when the
+// average brightness difference between fingerprints is small, allowing a 1-cell shift
+// (≈3% of the frame) so camera shake, hovering and compression noise don't count as change.
+const SIG_W = 32, SIG_H = 18;
+const DUP_LEVELS = { strict:{thr:3.5, label:'almost identical'}, normal:{thr:6, label:'very similar'}, loose:{thr:10, label:'similar'} };
+let dupOn = true, dupLevel = 'normal';
+try{ const d = JSON.parse(localStorage.getItem('fx_dup')||'null'); if(d){ dupOn = d.on!==false; if(DUP_LEVELS[d.level]) dupLevel = d.level; } }catch(_){}
+const dupThr = () => DUP_LEVELS[dupLevel].thr;
+const sigC1 = Object.assign(document.createElement('canvas'), {width:128, height:72});
+const sigC2 = Object.assign(document.createElement('canvas'), {width:SIG_W, height:SIG_H});
+const sigX1 = sigC1.getContext('2d', {willReadFrequently:true});
+const sigX2 = sigC2.getContext('2d', {willReadFrequently:true});
+function signature(src){
+  sigX1.drawImage(src, 0, 0, 128, 72);            // two-step downscale averages out noise
+  sigX2.drawImage(sigC1, 0, 0, SIG_W, SIG_H);
+  const d = sigX2.getImageData(0, 0, SIG_W, SIG_H).data;
+  const g = new Float32Array(SIG_W*SIG_H); let mean = 0;
+  for(let i=0;i<g.length;i++){ g[i] = 0.299*d[i*4] + 0.587*d[i*4+1] + 0.114*d[i*4+2]; mean += g[i]; }
+  mean /= g.length;
+  const out = new Uint8Array(g.length);           // brightness-normalised, so exposure drift isn't "change"
+  for(let i=0;i<g.length;i++) out[i] = Math.max(0, Math.min(255, Math.round(g[i] - mean + 128)));
+  return out;
+}
+function sigDist(a, b){
+  let best = Infinity;
+  for(let dy=-1; dy<=1; dy++) for(let dx=-1; dx<=1; dx++){
+    let sum = 0, n = 0;
+    for(let y=Math.max(0,dy); y<Math.min(SIG_H,SIG_H+dy); y++)
+      for(let x=Math.max(0,dx); x<Math.min(SIG_W,SIG_W+dx); x++){ sum += Math.abs(a[y*SIG_W+x] - b[(y-dy)*SIG_W+(x-dx)]); n++; }
+    best = Math.min(best, sum/n);
+  }
+  return best;
+}
+async function ensureSig(f){            // frames saved before this feature: build from the thumbnail
+  if(f.sig) return f.sig;
+  try{
+    const bmp = await createImageBitmap(f.thumb || f.blob);
+    f.sig = signature(bmp); bmp.close?.();
+    await dbPut('frames', f);
+  }catch(_){ return null; }
+  return f.sig;
+}
+// Most similar already-saved frame in the current folder, if it counts as a duplicate
+async function findDuplicate(sig, folder, thr = dupThr()){
+  let hit = null, bestD = Infinity;
+  for(const f of framesWhere(folder)){
+    const fs = await ensureSig(f); if(!fs) continue;
+    const d = sigDist(sig, fs); if(d < thr && d < bestD){ bestD = d; hit = f; }
+  }
+  return hit;
+}
+
+async function addFrame({blob, thumb, sig}, t){
+  if(!session){
+    session = {ts:Date.now(), turbine:tag.turbine, blade:tag.blade, side:tag.side, video:curVid.name, count:0, kept:keptInfo()};
+    await dbPut('log', session); logs.push(session);
+  }
+  const rec = {turbine:tag.turbine, blade:tag.blade, side:tag.side, session:session.id, vid:curVid.key, time:t, ext:ext(), created:Date.now(), blob, thumb, sig};
+  try{ await dbPut('frames', rec); }
+  catch(e){ toast('Browser storage is full. Download finished turbines, then delete them to free space.', 6000); throw e; }
+  frames.push(rec);
+  session.count++; session.updated = Date.now();
+  await dbPut('log', session);
+  scheduleRender();
+}
+let renderQueued = false;
+function scheduleRender(){ if(renderQueued) return; renderQueued = true; requestAnimationFrame(()=>{ renderQueued=false; renderAll(); }); }
+
+$('grab').onclick = async (ev) => {
+  if(!video.videoWidth) return;
+  if(!tagReady()){ openTagModal(true, ()=>$('grab').click()); return; }
+  video.pause();
+  try{
+    const force = ev && ev.shiftKey;
+    if(trimmed() && !isKept(video.currentTime) && !force){
+      toast('This moment is in a part you trimmed away. Shift-click Capture (or Shift+C) to save it anyway.', 5000); return;
+    }
+    const sig = signature(video);
+    if(dupOn && !force){
+      const hit = await findDuplicate(sig, tag);
+      if(hit){ toast(`Not saved: looks the same as frame ${seqMap().get(hit.id)}. Shift-click Capture (or press Shift+C) to save it anyway.`, 5000); return; }
+    }
+    const g = await grab(video); g.sig = sig;
+    await addFrame(g, video.currentTime);
+    toast(`Captured to ${tag.turbine} / Blade ${tag.blade} / ${tag.side}`);
+  }
+  catch(e){ toast('Couldn\'t capture this frame. Try stepping one frame and capturing again.'); }
+};
+async function batch(){
+  if(busy) return;
+  if(!tagReady()){ openTagModal(true, batch); return; }
+  // Times are spaced along the KEPT parts only, so trimmed and cut sections never give frames
+  const K = keptDur();
+  if(K <= 0.01){ toast('Nothing is kept: the trim removes the whole video. Edit the trim first.'); return; }
+  let times=[];
+  if(!$('modeCount').classList.contains('hidden')){
+    const n = Math.max(1, Math.min(1000, Math.round(+$('count').value||1)));
+    if(n===1) times=[keptTimeAt(0)]; else for(let i=0;i<n;i++) times.push(keptTimeAt((K-0.001)*i/(n-1)));
+  } else {
+    const iv = Math.max(0.04, +$('interval').value||1);
+    for(let k=0; k<=K+1e-6; k+=iv) times.push(keptTimeAt(Math.min(k, K-0.001)));
+  }
+  times = times.filter((t,i)=>i===0 || Math.abs(t-times[i-1])>1e-4);
+  if(times.length>3000){ toast(`That's ${times.length} frames to check; the limit is 3000. Use a longer interval.`, 4000); return; }
+  busy=true; cancelled=false;
+  $('batch').disabled=true; $('grab').disabled=true; $('cancel').classList.remove('hidden');
+  $('prog').style.display='block'; const bar=$('prog').firstElementChild;
+  const v = document.createElement('video');
+  v.muted=true; v.playsInline=true; v.preload='auto';
+  v.style.cssText='position:fixed;left:-9999px;top:0;width:2px;height:2px;opacity:0;pointer-events:none';
+  document.body.appendChild(v); v.src=objUrl;
+  $('batchNote').textContent='Preparing…';
+  await new Promise(r=>{ if(v.readyState>=2) return r(); v.addEventListener('loadeddata', r, {once:true}); setTimeout(r, 5000); });
+
+  // Frames this video already saved to this side, so re-running a batch doesn't repeat them
+  const half = 0.5/fps;
+  const existing = framesWhere(tag).filter(f=>f.vid===curVid.key);
+  let lastSig = null, lastTime = -Infinity;     // the kept frame just before the current time
+
+  let checked=0, saved=0, skipped=0, failed=false;
+  for(const t of times){
+    if(cancelled) break;
+    checked++;
+    // a frame saved by an earlier run, at or before this time, becomes the comparison point
+    let prevEx = null;
+    for(const f of existing) if(f.time <= t + half && f.time > lastTime) prevEx = f;
+    if(prevEx){ lastSig = dupOn ? await ensureSig(prevEx) : null; lastTime = prevEx.time; }
+    if(existing.some(f=>Math.abs(f.time-t) < half)){ skipped++; }
+    else {
+      await waitSeek(v,t);
+      const sig = signature(v);
+      if(dupOn && lastSig && sigDist(sig, lastSig) < dupThr()){ skipped++; }
+      else {
+        try{ const g = await grab(v); g.sig = sig; await addFrame(g, t); }catch(_){ failed=true; break; }
+        lastSig = sig; lastTime = t; saved++;
+      }
+    }
+    bar.style.width=(checked/times.length*100)+'%';
+    $('batchNote').textContent = dupOn
+      ? `Checked ${checked} of ${times.length}: ${plural(saved,'frame')} saved, ${skipped} duplicates skipped`
+      : `Extracting ${checked} of ${times.length}…`;
+  }
+  v.removeAttribute('src'); v.load(); v.remove();
+  busy=false; $('batch').disabled=false; $('grab').disabled=false; $('cancel').classList.add('hidden');
+  setTimeout(()=>{ $('prog').style.display='none'; bar.style.width='0'; },600);
+  const sk = skipped ? `, ${plural(skipped,'duplicate')} skipped` : '';
+  $('batchNote').textContent = failed ? `Stopped after ${plural(saved,'frame')}: saving failed.`
+    : cancelled ? `Stopped. ${plural(saved,'frame')} saved${sk}.`
+    : `Done. ${plural(saved,'frame')} saved${sk}.`;
+}
+
+// Clean up a side that already has duplicates: walk the frames in order, keep a frame only
+// when it differs from the last kept one.
+async function removeDuplicates(folder){
+  const list = framesWhere(folder);
+  if(list.length < 2){ toast('Nothing to clean up: this side has fewer than 2 frames.'); return; }
+  toast(`Checking ${plural(list.length,'frame')}…`, 0);
+  const dups = []; let last = null;
+  for(const f of list){
+    const sg = await ensureSig(f); if(!sg) continue;
+    if(last && sigDist(sg, last) < dupThr()) dups.push(f); else last = sg;
+  }
+  $('toast').style.display='none';
+  const where = `${folder.turbine} / Blade ${folder.blade} / ${folder.side}`;
+  if(!dups.length){ toast(`No duplicates found in ${where}.`); return; }
+  const ok = await ask(`Delete ${plural(dups.length,'duplicate')}?`,
+    `${dups.length} of the ${list.length} frames in ${where} look ${DUP_LEVELS[dupLevel].label} to the frame before them. They'll be deleted and the rest renumbered. To keep more frames, change "Skip a frame when it looks" in Batch extract.`,
+    `Delete ${plural(dups.length,'duplicate')}`, true);
+  if(!ok) return;
+  await deleteFrames(dups);
+  toast(`Deleted ${plural(dups.length,'duplicate')}. ${plural(list.length-dups.length,'frame')} kept.`);
+}
+$('batch').onclick = batch;
+$('cancel').onclick = () => cancelled=true;
+
+// ================= rendering =================
+function renderAll(){
+  const names = turbineNames();
+  $('tCount').textContent = names.length;
+  $('lCount').textContent = logs.length;
+  renderQuick(names);
+  if(curTab==='extract') renderExtract();
+  if(curTab==='turbines') renderTurbines();
+  if(curTab==='log') renderLog();
+}
+function renderQuick(names){
+  const q = $('quick');
+  if(!names.length){ q.innerHTML = '<div class="empty">Turbines you tag will be listed here.</div>'; return; }
+  q.innerHTML = '';
+  names.forEach(n=>{
+    const st = turbineStats(n);
+    const b = document.createElement('button');
+    b.className = (curTab==='turbines' && selTurbine===n) ? 'on' : '';
+    b.innerHTML = `<svg viewBox="-130 -130 260 260" width="22" height="22">${rotorSvg(st, {mini:true})}</svg><span class="nm">${esc(n)}</span><span class="p">${st.coreDone}/12</span>`;
+    b.title = `${n}: ${st.coreDone} of 12 sides done`;
+    b.onclick = () => openTurbine(n);
+    q.appendChild(b);
+  });
+}
+function thumbCard(f, n, opts={}){
+  const d = document.createElement('div'); d.className='thumb';
+  const canJump = opts.jump && f.vid===curVid.key && objUrl;
+  d.innerHTML = `<img alt="Frame ${n}" loading="lazy"><span class="num">${n}</span><div class="meta"><span class="t mono">${fmtTime(f.time)}</span>${canJump?`<button data-a="jump" title="Show this moment in the video" aria-label="Show in video">${ico('jump')}</button>`:''}<button data-a="dl" title="Download" aria-label="Download">${ico('download')}</button><button data-a="rm" title="Delete" aria-label="Delete" class="danger">${ico('trash')}</button></div>`;
+  d.querySelector('img').src = thumbUrl(f);
+  d.querySelector('img').onclick = () => openViewer(f);
+  d.querySelectorAll('button').forEach(b=>b.onclick=async()=>{
+    if(b.dataset.a==='jump'){ showTab('extract'); video.pause(); video.currentTime=f.time; }
+    if(b.dataset.a==='dl') save(nameFor(f), f.blob);
+    if(b.dataset.a==='rm') deleteFrames([f]);
+  });
+  return d;
+}
+function renderExtract(){
+  if(tagReady()){
+    $('crumbs').innerHTML = `<span>${esc(tag.turbine)}</span><span class="sep">/</span><span>Blade ${tag.blade}</span><span class="sep">/</span><span>${tag.side}</span><span class="sn">${sideName(tag.side)}</span>`;
+    $('ctxAf').innerHTML = airfoilSvg(tag.side, {stroke:5});
+  } else { $('crumbs').innerHTML = '<span class="sn">Not tagged yet</span>'; $('ctxAf').innerHTML = airfoilSvg(null, {stroke:5}); }
+  const list = tagReady() ? framesWhere(tag) : [];
+  const m = seqMap();
+  $('galTitle').textContent = tagReady() ? `Blade ${tag.blade} ${sideName(tag.side).toLowerCase()} frames` : 'Frames';
+  $('cnt').textContent = list.length;
+  $('zipSide').disabled = !list.length;
+  $('dedupeSide').disabled = list.length < 2;
+  $('openTurbine').classList.toggle('hidden', !tagReady() || !frames.some(f=>f.turbine===tag.turbine));
+  const g = $('gallery'); g.innerHTML='';
+  if(!list.length){ g.innerHTML='<div class="empty">No frames for this side yet. Capture one, or use Batch extract.</div>'; return; }
+  list.forEach(f=>g.appendChild(thumbCard(f, m.get(f.id), {jump:true})));
+}
+$('zipSide').onclick = () => downloadZip(framesWhere(tag), `${tFolder(tag.turbine)}_Blade_${tag.blade}_${tag.side}`);
+$('dedupeSide').onclick = () => removeDuplicates({...tag});
+function syncDupUI(){
+  $('dupOn').checked = dupOn;
+  $('dupWrap').classList.toggle('hidden', !dupOn);
+  $('dupLevel').querySelectorAll('button').forEach(b=>b.classList.toggle('on', b.dataset.v===dupLevel));
+  try{ localStorage.setItem('fx_dup', JSON.stringify({on:dupOn, level:dupLevel})); }catch(_){}
+}
+$('dupOn').onchange = e => { dupOn = e.target.checked; syncDupUI(); };
+$('dupLevel').querySelectorAll('button').forEach(b=>b.onclick=()=>{ dupLevel=b.dataset.v; syncDupUI(); });
+syncDupUI();
+$('openTurbine').onclick = () => openTurbine(tag.turbine);
+
+function turbineStats(name){
+  const fr = frames.filter(f=>f.turbine===name);
+  const done = new Set(fr.map(f=>f.blade+'|'+f.side));
+  const perBlade = Object.fromEntries(BLADES.map(b=>[b, SIDES.filter(([s])=>done.has(b+'|'+s)).length]));
+  const coreDone = Object.values(perBlade).reduce((a,b)=>a+b,0);
+  const last = Math.max(0, ...logs.filter(l=>l.turbine===name).map(l=>l.updated||l.ts));
+  return {fr, done, perBlade, coreDone, last, bytes: fr.reduce((a,f)=>a+(f.blob?.size||0),0)};
+}
+
+// Rotor: each blade fills from root to tip as its 4 sides are done; red tip band like real blades
+let rotN = 0;
+const BLADE_PATH = 'M-10,-16 C-19,-48 -15,-86 -6,-118 L6,-118 C14,-86 20,-48 10,-16 Z';
+function rotorSvg(st, opts={}){
+  let g = '';
+  BLADES.forEach((b,i)=>{
+    const k = st.perBlade[b] || 0, frac = k/4, id = 'rc'+(rotN++);
+    const col = k===4 ? 'var(--done)' : 'var(--primary)';
+    const y = -16 - frac*102;
+    g += `<g class="bl" data-b="${b}" transform="rotate(${i*120})">
+      <defs><clipPath id="${id}"><rect x="-30" y="${y}" width="60" height="${-16-y+1}"/></clipPath></defs>
+      <path class="base" d="${BLADE_PATH}" fill="${opts.mini?'#2A3D4A':'var(--panel2)'}" stroke="${opts.mini?'none':'var(--line2)'}" stroke-width="2"/>
+      ${k?`<path d="${BLADE_PATH}" fill="${col}" clip-path="url(#${id})"/>`:''}
+      <path d="M-6.4,-104 L6.4,-104 L6,-118 L-6,-118 Z" fill="var(--tip)"/>
+      ${opts.mini?'':`<title>Blade ${b}: ${k} of 4 sides done</title>`}
+    </g>`;
+    if(!opts.mini){
+      const a = (i*120-90)*Math.PI/180, r = 146;
+      const lx = Math.cos(a)*r, ly = Math.sin(a)*r;
+      g += `<text x="${lx.toFixed(1)}" y="${(ly+5).toFixed(1)}" text-anchor="middle" style="font:600 15px 'IBM Plex Sans',system-ui,sans-serif;fill:var(--ink)">B${b}<tspan style="font-weight:400;fill:var(--muted)"> ${k}/4</tspan></text>`;
+    }
+  });
+  g += `<circle r="${opts.mini?20:17}" fill="${opts.mini?'#3FB5BF':'var(--ink)'}"/>`;
+  if(!opts.mini) g += `<circle r="6" fill="var(--panel)"/>`;
+  return g;
+}
+
+function renderTurbines(){
+  const root = $('turbinesView'); root.innerHTML='';
+  const names = turbineNames();
+  if(selTurbine && !names.includes(selTurbine)) selTurbine = null;
+  if(selTurbine) return renderTurbineDetail(root, selTurbine);
+
+  root.insertAdjacentHTML('beforeend', `<div class="ph"><h1>Turbines</h1><span class="count">${names.length}</span><div class="spacer"></div><span class="sub" id="usage" style="font-size:13px"></span></div>`);
+  navigator.storage?.estimate?.().then(e=>{ const u=$('usage'); if(u && e) u.textContent=`${fmtBytes(e.usage||0)} of browser storage used`; }).catch(()=>{});
+  if(!names.length){
+    root.insertAdjacentHTML('beforeend','<div class="empty">No turbines yet. Upload a video on the Extract page and tag it with a turbine name.</div>');
+    return;
+  }
+  const wrap = document.createElement('div'); wrap.className='tlist'; root.appendChild(wrap);
+  names.forEach(name=>{
+    const st = turbineStats(name);
+    const c = document.createElement('div'); c.className='panel tcard'; c.tabIndex=0; c.setAttribute('role','button');
+    c.innerHTML = `<svg class="rotor" viewBox="-130 -130 260 260">${rotorSvg(st,{mini:false, nolabel:true})}</svg>
+      <div><div class="nm">${esc(name)}</div>
+      <div class="sub">${plural(st.fr.length,'frame')}${st.last?`, last ${fmtDate(st.last)}`:''}</div>
+      <div class="frac"><b>${st.coreDone}</b><span class="sub">of 12 blade sides done</span></div></div>`;
+    c.querySelectorAll('text').forEach(t=>t.remove());
+    c.onclick = () => openTurbine(name);
+    c.onkeydown = e => { if(e.key==='Enter') openTurbine(name); };
+    wrap.appendChild(c);
+  });
+}
+function renderTurbineDetail(root, name){
+  const st = turbineStats(name), m = seqMap();
+  const head = document.createElement('div'); head.className='ph';
+  head.innerHTML = `<button class="quiet icon" data-a="back" title="All turbines" aria-label="All turbines">${ico('back')}</button><h1>${esc(name)}</h1>
+    <span class="count">${plural(st.fr.length,'frame')}, ${fmtBytes(st.bytes)}</span><div class="spacer"></div>
+    <button data-a="del" class="danger">${ico('trash')}Delete turbine</button>
+    <button data-a="dl" class="primary" ${st.fr.length?'':'disabled'}>${ico('download')}Download all blades</button>`;
+  head.querySelector('[data-a=back]').onclick = () => { selTurbine=null; renderAll(); };
+  head.querySelector('[data-a=dl]').onclick = () => downloadZip(framesWhere({turbine:name}), tFolder(name), logs.filter(l=>l.turbine===name));
+  head.querySelector('[data-a=del]').onclick = async () => {
+    if(!(await ask(`Delete ${name}?`, `This deletes all ${plural(st.fr.length,'frame')} and the log entries for ${name} from this browser. Download it first if you still need the images.`, 'Delete turbine', true))) return;
+    await deleteFrames(framesWhere({turbine:name}), true);
+    for(const l of logs.filter(l=>l.turbine===name)) await dbDel('log', l.id);
+    logs = logs.filter(l=>l.turbine!==name); selTurbine=null; renderAll(); toast(`Deleted ${name}`);
+  };
+  root.appendChild(head);
+
+  const extraBlades = [...new Set(st.fr.map(f=>f.blade))].filter(b=>!BLADES.includes(b)).sort(natural);
+  const blades = [...BLADES, ...extraBlades];
+
+  // hero: rotor + matrix
+  const hero = document.createElement('div'); hero.className='panel hero';
+  let mx = '<table class="matrix"><tr><th></th>' + SIDES.map(([s,n])=>`<th><b>${s}</b>${n}</th>`).join('') + '</tr>';
+  blades.forEach(b=>{
+    mx += `<tr><th class="bl" data-b="${esc(b)}">Blade ${esc(b)}</th>` + SIDES.map(([s])=>{
+      const n = st.fr.filter(f=>f.blade===b && f.side===s).length;
+      return `<td class="${n?'on':''}" data-b="${esc(b)}" data-s="${s}" title="Blade ${esc(b)} ${sideName(s).toLowerCase()}: ${plural(n,'frame')}">${n||'–'}</td>`;
+    }).join('') + '</tr>';
+  });
+  mx += '</table>';
+  hero.innerHTML = `<div class="rwrap"><svg class="rotor" viewBox="-172 -168 344 336">${rotorSvg(st)}</svg></div>
+    <div><h2>${st.coreDone} of 12 blade sides done</h2><p class="hint">Frame counts for each blade side. Click a blade or a count to jump to its frames.</p>
+    <div style="margin-top:12px">${mx}</div>
+    <div class="legend"><span><i style="background:var(--done)"></i>Side has frames</span><span><i style="background:var(--panel2);border:1px solid var(--line)"></i>Not extracted yet</span></div></div>`;
+  root.appendChild(hero);
+
+  blades.forEach(b=>{
+    const bf = st.fr.filter(f=>f.blade===b);
+    const sec = document.createElement('div'); sec.className='panel bladeSec'; sec.id='blade-'+b;
+    const dots = SIDES.map(([s])=>`<i class="${bf.some(f=>f.side===s)?'on':''}" title="${s}"></i>`).join('');
+    sec.innerHTML = `<div class="bh"><span class="chev">${ico('chev')}</span><h3>Blade ${esc(b)}</h3><div class="dots">${dots}</div><span class="sub" style="color:var(--muted);font-size:13px">${plural(bf.length,'frame')}</span><div class="spacer"></div><button class="sm" data-a="dlb" ${bf.length?'':'disabled'}>${ico('download')}Download blade ${esc(b)}</button></div><div class="bb"></div>`;
+    sec.querySelector('.bh').onclick = e => { if(!e.target.closest('button')) sec.classList.toggle('collapsed'); };
+    sec.querySelector('[data-a=dlb]').onclick = () => downloadZip(framesWhere({turbine:name, blade:b}), `${tFolder(name)}_Blade_${b}`, logs.filter(l=>l.turbine===name && l.blade===b));
+    const body = sec.querySelector('.bb');
+    SIDES.forEach(([s,n])=>{
+      const sf = bf.filter(f=>f.side===s).sort(byOrder);
+      const sd = document.createElement('div'); sd.className='sideBlock'; sd.id=`side-${b}-${s}`;
+      sd.innerHTML = `<div class="sh"><svg class="af" viewBox="0 0 440 150">${airfoilSvg(s,{stroke:6})}</svg><span class="tag ${sf.length?'':'off'}">${s}</span><b>${n}</b><span class="m">${plural(sf.length,'frame')}</span><div class="spacer"></div>${sf.length>1?`<button class="sm quiet" data-a="dds">${ico('layers')}Remove duplicates</button>`:''}${sf.length?`<button class="sm quiet" data-a="dls">${ico('download')}Download ${s}</button>`:''}</div>`;
+      if(sf.length){
+        sd.querySelector('[data-a=dls]').onclick = () => downloadZip(sf, `${tFolder(name)}_Blade_${b}_${s}`);
+        const dds = sd.querySelector('[data-a=dds]'); if(dds) dds.onclick = () => removeDuplicates({turbine:name, blade:b, side:s});
+        const g = document.createElement('div'); g.className='gallery small';
+        sf.forEach(f=>g.appendChild(thumbCard(f, m.get(f.id), {jump:true})));
+        sd.appendChild(g);
+      } else {
+        const none = document.createElement('div'); none.className='none';
+        none.innerHTML = `<span>No frames yet.</span><button class="sm">${ico('camera')}Extract this side</button>`;
+        none.querySelector('button').onclick = () => extractFor({turbine:name, blade:b, side:s});
+        sd.appendChild(none);
+      }
+      body.appendChild(sd);
+    });
+    root.appendChild(sec);
+  });
+  const goBlade = b => { const el=$('blade-'+b); el?.classList.remove('collapsed'); el?.scrollIntoView({behavior:'smooth', block:'start'}); };
+  hero.querySelectorAll('td').forEach(td=>td.onclick=()=>{ $('blade-'+td.dataset.b)?.classList.remove('collapsed'); $(`side-${td.dataset.b}-${td.dataset.s}`)?.scrollIntoView({behavior:'smooth', block:'center'}); });
+  hero.querySelectorAll('th.bl').forEach(th=>th.onclick=()=>goBlade(th.dataset.b));
+  hero.querySelectorAll('.rotor .bl').forEach(g=>g.onclick=()=>goBlade(g.dataset.b));
+}
+function extractFor(t){
+  setTag(t); showTab('extract');
+  if(!objUrl) $('file').click();
+  else toast(`New frames now go to ${t.turbine} / Blade ${t.blade} / ${t.side}. Load the video for this side, or keep using this one.`, 4500);
+}
+
+function renderLog(){
+  const names = turbineNames();
+  if(logFilter && !names.includes(logFilter)) logFilter='';
+  $('logFilter').innerHTML = '<option value="">All turbines</option>' + names.map(n=>`<option ${n===logFilter?'selected':''} value="${esc(n)}">${esc(n)}</option>`).join('');
+  const list = logs.filter(l=>!logFilter || l.turbine===logFilter).sort((a,b)=>b.ts-a.ts);
+  $('logCsv').disabled = !list.length;
+  const v = $('logView');
+  if(!list.length){ v.innerHTML='<div class="empty">Nothing logged yet. Each video you extract frames from is added here.</div>'; return; }
+  v.innerHTML = `<div class="panel tablewrap"><table class="log"><thead><tr><th>Date</th><th>Turbine</th><th>Blade</th><th>Side</th><th>Video</th><th>Kept</th><th class="num">Frames</th><th><span class="hidden">Actions</span></th></tr></thead><tbody>` +
+    list.map(l=>`<tr><td>${fmtDate(l.ts)}</td><td><a data-t="${esc(l.turbine)}">${esc(l.turbine)}</a></td><td>Blade ${esc(l.blade)}</td><td><span class="tag">${esc(l.side)}</span> ${sideName(l.side)}</td><td class="vid mono" title="${esc(l.video||'')}">${esc(l.video||'–')}</td><td title="${l.kept&&l.kept.ranges?esc(rangesText(l.kept.ranges)):''}">${keptLabel(l.kept)}</td><td class="num">${l.count}</td><td class="act"><button class="quiet icon danger" data-del="${l.id}" title="Delete this entry and its frames" aria-label="Delete entry">${ico('trash')}</button></td></tr>`).join('') + '</tbody></table></div>';
+  v.querySelectorAll('a[data-t]').forEach(a=>a.onclick=()=>openTurbine(a.dataset.t));
+  v.querySelectorAll('button[data-del]').forEach(b=>b.onclick=()=>deleteLogEntry(logs.find(l=>l.id===+b.dataset.del)));
+}
+async function deleteLogEntry(l){
+  if(!l) return;
+  const fr = framesWhere({session:l.id});
+  const where = `${l.turbine} / Blade ${l.blade} / ${l.side}`;
+  const msg = fr.length
+    ? `This also deletes the ${plural(fr.length,'frame')} it saved to ${where}. Other frames in that folder are kept and renumbered.`
+    : `It has no frames left in ${where}.`;
+  if(!(await ask('Delete this log entry?', msg, fr.length ? `Delete entry and ${plural(fr.length,'frame')}` : 'Delete entry', true))) return;
+  await deleteFrames(fr, true);
+  await dbDel('log', l.id);
+  logs = logs.filter(x=>x!==l);
+  if(session && session.id===l.id) session = null;
+  renderAll(); toast('Log entry deleted');
+}
+$('logFilter').onchange = e => { logFilter = e.target.value; renderLog(); };
+function logCsv(list){
+  const rows = [['Date','Time','Turbine','Blade','Side','Side name','Video','Video length (s)','Kept (s)','Cuts','Kept parts','Frames']];
+  [...list].sort((a,b)=>a.ts-b.ts).forEach(l=>{ const d=new Date(l.ts), k=l.kept;
+    rows.push([d.toLocaleDateString('en-CA'), d.toTimeString().slice(0,8), l.turbine, 'Blade '+l.blade, l.side, sideName(l.side), l.video||'',
+      k?k.total.toFixed(1):'', k?k.kept.toFixed(1):'', k?k.cuts:'', k?rangesText(k.ranges):'', l.count]); });
+  return rows.map(r=>r.map(c=>{ c=String(c); return /[",\r\n]/.test(c) ? '"'+c.replace(/"/g,'""')+'"' : c; }).join(',')).join('\r\n');
+}
+$('logCsv').onclick = () => {
+  const list = logs.filter(l=>!logFilter || l.turbine===logFilter);
+  save(`${logFilter ? tFolder(logFilter)+'_' : ''}inspection_log.csv`, logCsv(list));
+};
+
+// ================= delete =================
+async function deleteFrames(list, silent){
+  for(const f of list){
+    await dbDel('frames', f.id);
+    const l = logs.find(x=>x.id===f.session);
+    if(l){ l.count = Math.max(0, l.count-1); await dbPut('log', l); }
+    if(thumbUrls.has(f.id)){ URL.revokeObjectURL(thumbUrls.get(f.id)); thumbUrls.delete(f.id); }
+  }
+  const ids = new Set(list.map(f=>f.id));
+  frames = frames.filter(f=>!ids.has(f.id));
+  if(!silent) renderAll();
+}
+function ask(title, msg, yes='OK', danger=false){
+  return new Promise(res=>{
+    $('askTitle').textContent=title; $('askMsg').textContent=msg; $('askYes').textContent=yes;
+    $('askYes').style.background = danger ? 'var(--tip)' : ''; $('askYes').style.borderColor = danger ? 'var(--tip)' : '';
+    $('askModal').style.display='flex'; setTimeout(()=>$('askNo').focus(), 30);
+    const done = v => { $('askModal').style.display='none'; res(v); };
+    $('askYes').onclick = () => done(true); $('askNo').onclick = () => done(false);
+  });
+}
+
+// ================= downloads =================
+async function save(filename, data){
+  if(downloads){
+    try{ await downloads.save({filename, data}); toast('Downloaded '+filename); return true; }
+    catch(e){
+      if(e && e.code==='declined') return false;
+      if(e && e.code==='rate_limited'){ toast('Another download is waiting for confirmation. Try again in a moment.'); return false; }
+      if(e && e.code==='too_large'){ toast('That zip is too large to save here. Download one blade or side at a time.', 5000); return false; }
+    }
+  }
+  // Running locally: a normal browser download straight to the Downloads folder
+  try{
+    const blob = data instanceof Blob ? data : new Blob([data], {type: filename.endsWith('.csv') ? 'text/csv' : 'application/octet-stream'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url), 60000);
+    toast('Downloaded '+filename); return true;
+  }catch(e){ toast('The download failed. Try again, or download one blade at a time.', 5000); return false; }
+}
+async function downloadZip(list, zipName, logList){
+  if(!list.length){ toast('There are no frames to download yet.'); return; }
+  if(typeof JSZip==='undefined'){ toast('The zip tool didn\'t load. Check your connection and reload the page.'); return; }
+  const z = new JSZip(), m = seqMap();
+  list.forEach(f => z.file(`${folderPath(f)}/${nameFor(f, m)}`, f.blob));
+  if(logList && logList.length){ const t=tFolder(list[0].turbine); z.file(`${t}/${t}_log.csv`, logCsv(logList)); }
+  toast(`Zipping ${plural(list.length,'frame')}… 0%`, 0);
+  const blob = await z.generateAsync({type:'blob', compression:'STORE'}, meta=>{ $('toast').textContent=`Zipping ${plural(list.length,'frame')}… ${Math.floor(meta.percent)}%`; });
+  $('toast').style.display='none';
+  await save(`${zipName}.zip`, blob);
+}
+
+// ================= viewer =================
+let vFrame=null, vUrl=null;
+function openViewer(f){
+  vFrame=f; if(vUrl) URL.revokeObjectURL(vUrl); vUrl=URL.createObjectURL(f.blob);
+  $('vImg').src=vUrl; $('vName').textContent=`${folderPath(f)}/${nameFor(f)}`;
+  $('viewer').style.display='flex';
+}
+function closeViewer(){ $('viewer').style.display='none'; if(vUrl){ URL.revokeObjectURL(vUrl); vUrl=null; } vFrame=null; }
+$('vClose').onclick=closeViewer;
+$('viewer').onclick=e=>{ if(e.target.id==='viewer') closeViewer(); };
+$('vDl').onclick=()=>{ if(vFrame) save(nameFor(vFrame), vFrame.blob); };
+
+initStore();
+</script>
+</body>
+</html>
